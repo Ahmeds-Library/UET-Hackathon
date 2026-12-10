@@ -7,7 +7,7 @@ function Card({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card"
       className={cn(
-        "bg-card text-card-foreground flex h-full flex-col gap-5 rounded-2xl border py-5 shadow-sm transition-shadow duration-200 hover:shadow-md sm:py-6",
+        "group/card bg-card text-card-foreground flex h-full flex-col gap-5 rounded-2xl border py-5 shadow-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:shadow-md sm:py-6",
         className
       )}
       {...props}
@@ -61,6 +61,19 @@ function CardAction({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+function CardMedia({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="card-media"
+      className={cn(
+        "overflow-hidden rounded-xl [&_img]:h-full [&_img]:w-full [&_img]:object-cover [&_img]:transition-transform [&_img]:duration-200 [&_img]:ease-out group-hover/card:[&_img]:scale-[1.03]",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
 function CardContent({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -89,4 +102,5 @@ export {
   CardAction,
   CardDescription,
   CardContent,
+  CardMedia,
 };

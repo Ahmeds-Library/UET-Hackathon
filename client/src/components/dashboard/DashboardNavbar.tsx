@@ -83,7 +83,7 @@ export function DashboardNavbar({
                   key={item.label}
                   type="button"
                   onClick={() => setLocation(item.href)}
-                  className={`relative px-3.5 py-1.5 text-xs lg:text-sm font-medium rounded-lg transition-all duration-150 ${
+                  className={`relative px-3.5 py-1.5 text-xs lg:text-sm font-medium rounded-lg transition-[color,background-color,border-color] duration-150 ease-out ${
                     isActive
                       ? "text-white bg-[#e8442e] shadow-md shadow-orange-600/30 font-semibold"
                       : theme === "light"
@@ -136,7 +136,7 @@ export function DashboardNavbar({
             <button
               type="button"
               onClick={() => setLocation("/account")}
-              className={`flex items-center gap-2 pl-2 pr-3 py-1 rounded-xl border ${theme === "light" ? "bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200" : "bg-slate-900/60 border-slate-700/60 text-slate-200 hover:border-slate-600"} transition-all text-xs`}
+              className={`flex items-center gap-2 pl-2 pr-3 py-1 rounded-xl border ${theme === "light" ? "bg-slate-100 border-slate-300 text-slate-800 hover:bg-slate-200" : "bg-slate-900/60 border-slate-700/60 text-slate-200 hover:border-slate-600"} transition-[color,background-color,border-color] duration-200 ease-out text-xs`}
             >
               <div className="size-7 rounded-full bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white font-bold text-xs">
                 {userName.charAt(0).toUpperCase()}

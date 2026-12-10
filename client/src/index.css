@@ -8335,7 +8335,7 @@ html.light .ct-app,
   padding: 18px 16px;
   border-top: 1px solid var(--border);
   border-radius: 14px;
-  transition: all 180ms var(--ease-out);
+  transition: color 180ms var(--ease-out), background-color 180ms var(--ease-out), border-color 180ms var(--ease-out), transform 180ms var(--ease-out), opacity 180ms var(--ease-out);
 }
 
 .ct-account-toggle:hover {
@@ -8398,7 +8398,7 @@ html.light .ct-app,
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
-  transition: all 160ms var(--ease-out);
+  transition: color 160ms var(--ease-out), background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), transform 160ms var(--ease-out), opacity 160ms var(--ease-out);
 }
 
 .ct-toggle-status-pill.is-enabled {
@@ -8521,7 +8521,7 @@ html.light .ct-app,
   display: inline-flex !important;
   align-items: center !important;
   gap: 6px !important;
-  transition: all 200ms ease !important;
+  transition: color 200ms ease, background-color 200ms ease, border-color 200ms ease, transform 200ms ease, opacity 200ms ease !important;
 }
 
 .ct-button--clear:hover:not(:disabled) {
@@ -8652,7 +8652,7 @@ html.light .ct-app,
   background: color-mix(in srgb, var(--surface) 60%, transparent);
   color: var(--text);
   cursor: pointer;
-  transition: all 140ms var(--ease-out);
+  transition: color 140ms var(--ease-out), background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), transform 140ms var(--ease-out), opacity 140ms var(--ease-out);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -18580,7 +18580,7 @@ html.light .ct-app,
   border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--border));
   border-radius: 8px;
   text-decoration: none;
-  transition: all 120ms ease;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease, transform 120ms ease, opacity 120ms ease;
 }
 
 .ct-brief-site-chip:hover {
@@ -19317,7 +19317,7 @@ html.light .ref-site,
   font-size: 0.86rem;
   color: var(--ref-text, #f5f3ef);
   text-decoration: none;
-  transition: all 200ms ease;
+  transition: color 200ms ease, background-color 200ms ease, border-color 200ms ease, transform 200ms ease, opacity 200ms ease;
   position: relative;
 }
 .ref-topnav__account:hover {
@@ -19434,7 +19434,7 @@ html.light .ref-site,
   border-radius: 999px;
   cursor: pointer;
   font-family: inherit;
-  transition: all 200ms ease;
+  transition: color 200ms ease, background-color 200ms ease, border-color 200ms ease, transform 200ms ease, opacity 200ms ease;
 }
 .ref-topnav__signout:hover {
   color: #ff7b7b;
@@ -20104,7 +20104,7 @@ html.light .ref-topnav__mobile-toggle,
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--ref-line);
   color: var(--ref-muted);
-  transition: all 200ms ease;
+  transition: color 200ms ease, background-color 200ms ease, border-color 200ms ease, transform 200ms ease, opacity 200ms ease;
 }
 
 .ref-tag:hover {
@@ -20964,7 +20964,7 @@ html.light .ref-topnav__mobile-toggle,
   border: 1px solid rgba(255, 106, 0, 0.25);
   cursor: pointer;
   margin-top: 14px;
-  transition: all 200ms ease;
+  transition: color 200ms ease, background-color 200ms ease, border-color 200ms ease, transform 200ms ease, opacity 200ms ease;
   width: fit-content;
 }
 
@@ -21538,4 +21538,141 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { box-shadow: 
     transition-duration: 0.01ms;
     scroll-behavior: auto;
   }
+}
+
+/* ==========================================================================
+   CareerTwin — Round 2 polish layer (skill-driven, appended after Round 1)
+   Sources: UI/UX Pro Max (accessibility first), Emil Kowalski design-eng
+   (press states, ease-out, exact transition properties), Taste anti-slop
+   (equal edges, one system, no empty visuals, no image captions), and
+   Impeccable (Persuade on landing, Operate in the app, polish/distill).
+   Unlayered and last, so it refines the layers above without rewriting them.
+   The incumbent ember/slate identity is unchanged.
+   ========================================================================== */
+
+:root {
+  --ct-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ct-motion: 200ms var(--ct-ease-out);
+  --ct-motion-fast: 160ms var(--ct-ease-out);
+}
+
+/* --- Typography hierarchy: one calm scale, readable measure --------------- */
+/* Scoped to the legacy shells (.ct-app / .ref-site) on purpose: unlayered
+   global heading rules would override Tailwind leading-* utilities in the
+   dashboard, which keeps its own hierarchy. */
+.ct-app h1, .ref-site h1 { line-height: 1.12; letter-spacing: -0.02em; }
+.ct-app h2, .ref-site h2 { line-height: 1.2; letter-spacing: -0.015em; }
+.ct-app h3, .ref-site h3 { line-height: 1.3; letter-spacing: -0.01em; }
+.ct-lede { line-height: 1.55; }
+.ct-operate .ct-lede,
+.ct-operate .ct-card-copy { max-width: 65ch; }
+.ct-operate .ct-card-copy,
+.ct-operate .ct-stored-copy { line-height: 1.55; }
+
+/* --- Micro-interactions: press, lift, zoom, underline draw ---------------- */
+/* Every pressable legacy button presses in. Transform/opacity lead,
+   colour properties are named explicitly, and easing is always out. */
+.ct-button,
+.ref-btn {
+  min-height: 44px;
+  transition: transform var(--ct-motion-fast), opacity var(--ct-motion-fast),
+    background-color var(--ct-motion-fast), border-color var(--ct-motion-fast),
+    box-shadow var(--ct-motion-fast), color var(--ct-motion-fast);
+}
+.ct-button:active:not(:disabled),
+.ref-btn:active:not(:disabled) { transform: scale(0.97); }
+.ct-button:disabled { opacity: 0.55; }
+
+/* Landing primary CTA (Persuade): the one clear action on the first screen. */
+.ref-actions .ref-btn { min-height: 48px; padding-inline: 1.5rem; }
+
+/* Linked cards lift exactly 2px; the card itself stays put when static. */
+a [data-slot="card"],
+a .ct-panel,
+a .ct-intake-card,
+a .ref-step-card,
+a .ref-card,
+.card-interactive {
+  transition: transform var(--ct-motion), box-shadow var(--ct-motion),
+    border-color var(--ct-motion);
+}
+a:hover [data-slot="card"],
+a:hover .ct-panel,
+a:hover .ct-intake-card,
+a:hover .ref-step-card,
+a:hover .ref-card,
+.card-interactive:hover { transform: translateY(-2px); }
+
+/* Photos zoom gently inside an overflow-hidden frame, always cover-fit so
+   no visual area is ever left empty. No captions are added under images. */
+.ct-media,
+.card-media,
+.ref-step-media {
+  overflow: hidden;
+  border-radius: var(--ct-card-radius);
+}
+.ct-media img,
+.card-media img,
+.ref-step-media img,
+a [data-slot="card"] img {
+  object-fit: cover;
+  transition: transform var(--ct-motion);
+}
+a:hover [data-slot="card"] img,
+.ct-media:hover img,
+.card-media:hover img { transform: scale(1.03); }
+
+/* Text links: the underline draws in instead of appearing fully formed.
+   .ref-link previously used a static border-bottom; the drawn line replaces
+   it at the same weight and position. */
+.ref-link {
+  border-bottom: none;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1px;
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  transition: background-size var(--ct-motion), color var(--ct-motion-fast);
+}
+.ref-link:hover { background-size: 100% 1px; }
+.ct-text-action {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  transition: transform var(--ct-motion-fast), opacity var(--ct-motion-fast),
+    color var(--ct-motion-fast);
+}
+.ct-text-action:active { transform: scale(0.97); }
+
+/* --- Operate mode (app screens): distill, scan, restrain ------------------ */
+/* Remove the decorative side rails on working screens; keep them only on
+   presentational screens. Equal specificity to the legacy rule, later wins. */
+.ct-app .ct-view--operate:not(.ct-view--splash)::before,
+.ct-app .ct-view--operate:not(.ct-view--splash)::after { display: none; }
+.ct-operate .ct-stored-item,
+.ct-operate .ct-intake-card { transition: border-color var(--ct-motion-fast); }
+
+/* --- Accessibility floor ---------------------------------------------------- */
+/* Muted copy on the dark landing ground stays at a contrast-safe slate. */
+.ref-head__sub,
+.ref-cta-sub,
+.ref-step-card p { color: #94a3b8; }
+/* Focus ring gains a small offset so it never hugs the control edge. */
+:focus-visible { outline-offset: 2px; }
+
+/* --- Reduced motion: no lift, no zoom, no press travel --------------------- */
+@media (prefers-reduced-motion: reduce) {
+  a:hover [data-slot="card"],
+  a:hover .ct-panel,
+  a:hover .ct-intake-card,
+  a:hover .ref-step-card,
+  a:hover .ref-card,
+  .card-interactive:hover { transform: none; }
+  .ct-media img,
+  .card-media img,
+  a [data-slot="card"] img { transform: none; }
+  .ct-button:active:not(:disabled),
+  .ref-btn:active:not(:disabled),
+  .ct-text-action:active { transform: none; }
+  .ref-link { transition: none; }
 }

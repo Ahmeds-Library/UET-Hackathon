@@ -369,7 +369,7 @@ export function JobRecommendationsGrid({
               <button
                 type="button"
                 onClick={() => setActiveFilterTab("near")}
-                className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-[transform,opacity,background-color,border-color,box-shadow] duration-200 ease-out cursor-pointer flex items-center gap-1 ${
                   activeFilterTab === "near"
                     ? "bg-[#ff5722] text-white shadow-sm"
                     : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -381,7 +381,7 @@ export function JobRecommendationsGrid({
               <button
                 type="button"
                 onClick={() => setActiveFilterTab("city")}
-                className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-[transform,opacity,background-color,border-color,box-shadow] duration-200 ease-out cursor-pointer ${
                   activeFilterTab === "city"
                     ? "bg-[#ff5722] text-white shadow-sm"
                     : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -392,7 +392,7 @@ export function JobRecommendationsGrid({
               <button
                 type="button"
                 onClick={() => setActiveFilterTab("remote")}
-                className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-[transform,opacity,background-color,border-color,box-shadow] duration-200 ease-out cursor-pointer flex items-center gap-1 ${
                   activeFilterTab === "remote"
                     ? "bg-[#ff5722] text-white shadow-sm"
                     : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -404,7 +404,7 @@ export function JobRecommendationsGrid({
               <button
                 type="button"
                 onClick={() => setActiveFilterTab("all")}
-                className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg font-semibold transition-[transform,opacity,background-color,border-color,box-shadow] duration-200 ease-out cursor-pointer ${
                   activeFilterTab === "all"
                     ? "bg-[#ff5722] text-white shadow-sm"
                     : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -417,7 +417,7 @@ export function JobRecommendationsGrid({
             <button
               type="button"
               onClick={() => setLocation("/jobs")}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-orange-500/10 hover:bg-orange-500/20 text-orange-600 dark:text-orange-400 border border-orange-500/20 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-orange-500/10 hover:bg-orange-500/20 text-orange-600 dark:text-orange-400 border border-orange-500/20 transition-[transform,opacity,background-color,border-color,box-shadow] duration-200 ease-out cursor-pointer"
             >
               <Radar size={13} />
               <span>Full Radar (/jobs)</span>
@@ -449,7 +449,7 @@ export function JobRecommendationsGrid({
                   key={plat.id}
                   type="button"
                   onClick={() => setSelectedPlatform(plat.id)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-[transform,opacity,background-color,border-color,box-shadow] duration-200 ease-out cursor-pointer flex items-center gap-1.5 ${
                     isSel
                       ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950 font-bold shadow-sm"
                       : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
@@ -554,7 +554,7 @@ export function JobRecommendationsGrid({
                 setSelectedPlatform("all");
                 setActiveFilterTab("all");
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#ff5722] hover:bg-orange-600 text-white shadow-md shadow-orange-600/20 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#ff5722] hover:bg-orange-600 text-white shadow-md shadow-orange-600/20 transition-[transform,opacity,background-color,border-color,box-shadow] duration-200 ease-out cursor-pointer"
             >
               <span>Reset All Filters</span>
             </button>
@@ -574,7 +574,7 @@ export function JobRecommendationsGrid({
                     initial={{ opacity: 0, y: 15 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.35 }}
-                    className="group flex h-full flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-orange-500/50 hover:shadow-md dark:border-slate-800/80 dark:bg-[#0f1422]/90 dark:shadow-xl dark:hover:border-orange-500/40"
+                    className="group flex h-full flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-[transform,opacity,background-color,border-color,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:border-orange-500/50 hover:shadow-md dark:border-slate-800/80 dark:bg-[#0f1422]/90 dark:shadow-xl dark:hover:border-orange-500/40"
                   >
                     <div>
                       {/* Platform Badge Bar */}
@@ -739,7 +739,7 @@ export function JobRecommendationsGrid({
                       <button
                         type="button"
                         onClick={() => toggleApplyJob(job)}
-                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl font-bold transition-[transform,opacity,background-color,border-color,box-shadow] duration-200 ease-out cursor-pointer ${
                           isApplied
                             ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"
                             : "bg-[#ff5722] hover:bg-orange-600 text-white shadow-sm shadow-orange-600/20"
@@ -778,14 +778,14 @@ export function JobRecommendationsGrid({
                 <button
                   type="button"
                   onClick={() => setVisibleJobsCount((prev) => prev + 9)}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-[#ff5722] hover:bg-orange-600 text-white shadow-md shadow-orange-600/20 transition-all active:scale-95 cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-[#ff5722] hover:bg-orange-600 text-white shadow-md shadow-orange-600/20 transition-[transform,opacity,background-color,border-color,box-shadow] duration-200 ease-out active:scale-[0.97] cursor-pointer"
                 >
                   Load More Opportunities (Showing {Math.min(visibleJobsCount, filteredJobs.length)} of {filteredJobs.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setVisibleJobsCount(filteredJobs.length)}
-                  className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-[transform,opacity,background-color,border-color,box-shadow] duration-200 ease-out cursor-pointer"
                 >
                   Show All ({filteredJobs.length})
                 </button>

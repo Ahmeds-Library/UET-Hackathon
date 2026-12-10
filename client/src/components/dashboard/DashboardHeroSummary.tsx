@@ -72,7 +72,7 @@ export function DashboardHeroSummary({
                 cx="40"
                 cy="40"
                 r={radius}
-                className="stroke-[#ff5722] transition-all duration-1000 ease-out"
+                className="stroke-[#ff5722] transition-[stroke-dashoffset] duration-1000 ease-out"
                 strokeWidth="6"
                 strokeDasharray={circumference}
                 strokeDashoffset={strokeDashoffset}
@@ -110,7 +110,7 @@ export function DashboardHeroSummary({
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.05 }}
-          className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#0f1422]/90 border border-slate-200 dark:border-slate-800/80 p-5 shadow-sm dark:shadow-lg hover:border-slate-300 dark:hover:border-slate-700/80 transition-all group"
+          className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#0f1422]/90 border border-slate-200 dark:border-slate-800/80 p-5 shadow-sm dark:shadow-lg hover:border-slate-300 dark:hover:border-slate-700/80 transition-[border-color,box-shadow] duration-200 ease-out group"
         >
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2">
             <span className="font-medium text-slate-700 dark:text-slate-300">Overall Score</span>
@@ -136,7 +136,7 @@ export function DashboardHeroSummary({
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.1 }}
-          className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#0f1422]/90 border border-slate-200 dark:border-slate-800/80 p-5 shadow-sm dark:shadow-lg hover:border-slate-300 dark:hover:border-slate-700/80 transition-all group"
+          className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#0f1422]/90 border border-slate-200 dark:border-slate-800/80 p-5 shadow-sm dark:shadow-lg hover:border-slate-300 dark:hover:border-slate-700/80 transition-[border-color,box-shadow] duration-200 ease-out group"
         >
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2">
             <span className="font-medium text-slate-700 dark:text-slate-300">Interview Readiness</span>
@@ -165,7 +165,7 @@ export function DashboardHeroSummary({
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.15 }}
-          className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#0f1422]/90 border border-slate-200 dark:border-slate-800/80 p-5 shadow-sm dark:shadow-lg hover:border-slate-300 dark:hover:border-slate-700/80 transition-all group"
+          className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#0f1422]/90 border border-slate-200 dark:border-slate-800/80 p-5 shadow-sm dark:shadow-lg hover:border-slate-300 dark:hover:border-slate-700/80 transition-[border-color,box-shadow] duration-200 ease-out group"
         >
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2">
             <span className="font-medium text-slate-700 dark:text-slate-300">Confidence Level</span>
@@ -194,7 +194,7 @@ export function DashboardHeroSummary({
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.2 }}
-          className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#0f1422]/90 border border-slate-200 dark:border-slate-800/80 p-5 shadow-sm dark:shadow-lg hover:border-slate-300 dark:hover:border-slate-700/80 transition-all group"
+          className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#0f1422]/90 border border-slate-200 dark:border-slate-800/80 p-5 shadow-sm dark:shadow-lg hover:border-slate-300 dark:hover:border-slate-700/80 transition-[border-color,box-shadow] duration-200 ease-out group"
         >
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-2">
             <span className="font-medium text-slate-700 dark:text-slate-300">Communication</span>

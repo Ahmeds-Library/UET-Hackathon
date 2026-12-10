@@ -79,3 +79,29 @@ Copy `.env.example` to `.env` and fill in:
 - The legacy stylesheet is still very large (~21.5k lines, ~724 KB CSS before gzip, ~97 KB gzipped). A future cleanup pass could delete dead `ct-welcome`/`ref-site` rules, but that was deliberately not done in this urgent pass.
 - The main JS bundle is ~1.75 MB (build warns about chunk size). Route-level code-splitting for `LiveInterview` would be the highest-value next step.
 - Visual QA was done by build + code inspection, not by clicking through a running instance with real Supabase data — do one manual pass on a phone and a laptop before presenting.
+
+---
+
+## Round 2 — Skill-driven polish (UI/UX Pro Max · Emil Kowalski · Taste · Impeccable)
+
+A second pass built on top of the Round-1 Enhancement Layer (nothing from Round 1 was removed). Principles applied, by source:
+
+- **Emil Kowalski (design-eng) — micro-interactions:** every button now presses in at `scale(0.97)` on `:active`; transitions run 160–200ms with an ease-out curve and name their exact properties. `transition: all` and pure `ease-in` no longer exist anywhere in the edited files (verified by grep; the only remaining `ease-in-out` strings are pre-existing legacy rules outside the edited components). The 9 legacy `transition: all` rules in `index.css` (account toggle, status pill, clear button, quick chip, brief chip, topnav account/sign-out, tag, card button) were converted in place to named-property transitions at their original durations.
+- **Taste (anti-slop):** one radius/spacing system (Round-1 tokens, reused), equal left/right edges via the `.ct-container` shell, no new gradients or mixed styles, no captions added under any image, and media frames are `overflow: hidden` with `object-fit: cover` so no visual area renders empty.
+- **Impeccable — modes:** Landing (`.ref-site`) is **Persuade**: hero typography tightened, the primary CTA in `.ref-actions` is now a 48px, wide-padding single clear action. App screens are **Operate**: the consent/intake/session screens in `Home.tsx` carry a new `ct-operate` class; the Round-2 layer removes the decorative side rails on those screens, caps copy at a 65ch measure, and keeps the surface calm and scannable.
+- **Impeccable — polish/distill + Pro Max accessibility floor:** scoped heading scale (h1 1.12 / h2 1.2 / h3 1.3 line-height, scoped to `.ct-app`/`.ref-site` so Tailwind dashboard utilities are never overridden), body copy at 1.55 line-height, muted landing copy pinned to contrast-safe `#94a3b8` on the dark ground, focus rings gain a 2px offset, primary actions are at least 44px tall, and `prefers-reduced-motion` now also cancels the new lift/zoom/press transforms (not just durations).
+
+### Files changed in Round 2
+- `client/src/index.css` — new clearly-marked **Round 2 polish layer** appended at the end (ease-out/motion tokens, press states, 2px linked-card lift, image zoom frames, underline draw-in for `.ref-link` replacing its static border, Operate-mode rail removal, contrast pin, reduced-motion additions) + the 9 in-place `transition: all` conversions above.
+- `client/src/components/ui/button.tsx` — `transition-all` → `transition-[transform,opacity] duration-200 ease-out`, press `scale-[0.98]` → `scale-[0.97]`, sizes raised to the 44px touch floor (default `h-11`, lg `h-12`, icon `size-10`, icon-lg `size-11`).
+- `client/src/components/ui/card.tsx` — Card root is now `group/card` with a named-property transition; new exported `CardMedia` component (overflow-hidden frame, cover-fit image, 1.03 zoom on card hover) for image-bearing cards.
+- `client/src/components/dashboard/DashboardHeroSummary.tsx` — stat cards and the progress ring use named-property transitions (`border-color/box-shadow`, `stroke-dashoffset`).
+- `client/src/components/dashboard/JobRecommendationsGrid.tsx` — all 11 `transition-all` occurrences converted to the named-property 200ms ease-out set; job card keeps its 2px hover lift; press states unified to `scale-[0.97]`.
+- `client/src/components/dashboard/StrengthsAndImprovements.tsx` — progress ring transition converted to `stroke-dashoffset`.
+- `client/src/components/dashboard/DashboardNavbar.tsx` — nav pill and account chip use named-property colour transitions.
+- `client/src/pages/Home.tsx` — className-only change: `ct-operate` added to the consent, intake and session `<main>` elements. No logic, data, routes, copy, or the `React.Fragment` splash block was touched.
+
+### Round-2 verification
+- `npx vite build` — passes (only the pre-existing >500 kB chunk-size warning).
+- Grep over every edited file: `transition: all` / `transition-all` — none; pure `ease-in` — none.
+- Untouched, as in Round 1: `server/`, `shared/`, auth, Supabase/tRPC, all API logic, and the incumbent ember/slate colour identity (no rebrand).

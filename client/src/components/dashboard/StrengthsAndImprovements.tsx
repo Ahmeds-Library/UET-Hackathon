@@ -210,7 +210,7 @@ export function StrengthsAndImprovements({
                 cx="30"
                 cy="30"
                 r={gaugeRadius}
-                className="stroke-[#ff5722] transition-all duration-1000 ease-out"
+                className="stroke-[#ff5722] transition-[stroke-dashoffset] duration-1000 ease-out"
                 strokeWidth="4"
                 strokeDasharray={gaugeCircumference}
                 strokeDashoffset={gaugeOffset}

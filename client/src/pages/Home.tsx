@@ -238,7 +238,7 @@ export default function Home() {
 
       {screen === "consent" && isAuthenticated && (
         <div key="consent" className="ct-screen-transition">
-          <main className="ct-view ct-view--narrow ct-view--minimal">
+          <main className="ct-view ct-view--narrow ct-view--minimal ct-operate">
             <section className="ct-panel ct-consent-card" aria-labelledby="consent-title">
               <p className="ct-eyebrow"><span className="ct-eyebrow-mark" /> Private practice</p>
               <h1 id="consent-title" className="ct-card-title">Before we start</h1>
@@ -265,7 +265,7 @@ export default function Home() {
 
       {screen === "intake" && isAuthenticated && (
         <div key="intake" className="ct-screen-transition">
-          <main className="ct-view">
+          <main className="ct-view ct-operate">
             <section aria-labelledby="intake-title">
               <p className="ct-eyebrow"><span className="ct-eyebrow-mark" /> Your preparation brief</p>
               <h1 id="intake-title" className="ct-title ct-title--compact">Bring your own context.</h1>
@@ -290,7 +290,7 @@ export default function Home() {
 
       {screen === "session" && isAuthenticated && (
         <div key="session" className="ct-screen-transition">
-          <main className="ct-view">
+          <main className="ct-view ct-operate">
             <section aria-labelledby="session-title">
               <p className="ct-eyebrow"><span className="ct-eyebrow-mark" /> Secure workspace</p>
               <h1 id="session-title" className="ct-title ct-title--compact">Your preparation brief.</h1>
