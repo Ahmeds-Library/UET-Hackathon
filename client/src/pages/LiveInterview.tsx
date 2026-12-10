@@ -983,6 +983,81 @@ export const VOICE_AUTO_ADVANCE_SILENCE_MS = 1500;
 export const MIN_WORDS_FOR_AUTO_ADVANCE = 3;
 
 /**
+ * Grace window (ms) for the mic-VAD path: when the worklet detects that the
+ * candidate's voice has actually stopped AND the live transcript already holds
+ * a substantive answer, auto-advance is attempted after this short pause
+ * (faster than the 1500ms transcript-silence backstop, which still applies
+ * when the transcript is still too short to judge).
+ */
+export const VAD_AUTO_ADVANCE_GRACE_MS = 900;
+
+/**
+ * Silence window (ms) for the fallback Web Speech recognition mode: when no
+ * new recognition result arrives for this long, the answer is considered
+ * finished and is auto-submitted (if substantive — see
+ * shouldAutoSubmitRecognitionAnswer).
+ */
+export const RECOGNITION_SILENCE_AUTO_SUBMIT_MS = 2500;
+
+/** One segment of a Web Speech recognition result list. */
+export interface SpeechResultSegment {
+  transcript: string;
+  isFinal: boolean;
+}
+
+/**
+ * Rebuilds a recognition transcript from the FULL result list of an event.
+ * Final segments are accumulated in order; interim segments are returned
+ * separately so the UI can show them as a live caption. Because the caller
+ * passes the event's complete result list every time (never a delta), the
+ * same words can never be appended twice — this replaces the old
+ * resultIndex-append logic that duplicated phrases on every event.
+ */
+export function buildSpeechTranscript(segments: SpeechResultSegment[]): {
+  finalText: string;
+  interimText: string;
+} {
+  let finalText = "";
+  let interimText = "";
+  for (const seg of segments) {
+    const t = (seg?.transcript || "").trim();
+    if (!t) continue;
+    if (seg.isFinal) {
+      finalText = finalText ? `${finalText} ${t}` : t;
+    } else {
+      interimText = interimText ? `${interimText} ${t}` : t;
+    }
+  }
+  return { finalText, interimText };
+}
+
+/**
+ * Counts words that carry actual content — pure fillers ("hmm", "um",
+ * elongated variants) do not count toward an answer.
+ */
+export function countSubstantiveWords(text: string): number {
+  if (!text) return 0;
+  return text
+    .toLowerCase()
+    .split(/\s+/)
+    .map((t) => t.replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, ""))
+    .filter(Boolean)
+    .filter((t) => !PURE_FILLER_WORDS.has(t) && !ELONGATED_FILLER_REGEX.test(t))
+    .length;
+}
+
+/**
+ * Decides whether a finished fallback-recognition transcript is a real
+ * answer worth auto-submitting: at least MIN_WORDS_FOR_AUTO_ADVANCE
+ * substantive (non-filler) words and not pure acoustic noise.
+ */
+export function shouldAutoSubmitRecognitionAnswer(finalText: string): boolean {
+  const trimmed = (finalText || "").trim();
+  if (!trimmed || isAcousticNoiseTranscript(trimmed)) return false;
+  return countSubstantiveWords(trimmed) >= MIN_WORDS_FOR_AUTO_ADVANCE;
+}
+
+/**
  * Structured fallback questions used when real-time Gemini Live voice WebSocket
  * is unavailable (e.g., in serverless cloud environments like Vercel).
  */
@@ -1181,6 +1256,9 @@ export default function LiveInterview() {
   // Conversational Phase & Question Intelligence State
   const [interviewPhase, setInterviewPhase] = useState<"icebreaker" | "technical" | "wrapup">("icebreaker");
   const [liveCandidateCaption, setLiveCandidateCaption] = useState("");
+  // Conversation log panel (completed turns + live captions), collapsible.
+  const [showConversation, setShowConversation] = useState(true);
+  const conversationScrollRef = useRef<HTMLDivElement | null>(null);
   const [activeInputTab, setActiveInputTab] = useState<"voice" | "type">("voice");
 
   // Refs
@@ -1200,8 +1278,18 @@ export default function LiveInterview() {
   const askedQuestionsRef = useRef<string[]>([]);
   const isSubmittingAnswerRef = useRef(false);
   const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Fallback SpeechRecognition auto-detection state: accumulated FINAL
+  // transcript for the current answer, the silence timer that decides the
+  // answer has ended, and flags distinguishing a manual mic stop (do not
+  // restart / do not auto-submit) from a browser-ended session (restart).
+  const recognitionFinalRef = useRef("");
+  const recognitionSilenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recognitionManualStopRef = useRef(false);
+  const recognitionActiveRef = useRef(false);
+  // Latest handleNextQuestion, so recognition timers/restarts created in an
+  // earlier render always submit through the current submit path.
+  const handleNextQuestionRef = useRef<((source: "manual" | "auto") => void) | null>(null);
   const userSpokeSinceLastQuestionRef = useRef(false);
-  const lastRecordedAnswerTurnRef = useRef<{ index: number; recordedAt: number; text: string } | null>(null);
   const postureIssueStartRef = useRef<number | null>(null);
   const eyeIssueStartRef = useRef<number | null>(null);
   const lastSpokenInterventionTimeRef = useRef<number>(0);
@@ -1281,6 +1369,11 @@ export default function LiveInterview() {
     } catch {}
 
     // Stop speech recognition, camera streams, and active Gemini Live session
+    recognitionActiveRef.current = false;
+    if (recognitionSilenceTimerRef.current) {
+      clearTimeout(recognitionSilenceTimerRef.current);
+      recognitionSilenceTimerRef.current = null;
+    }
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -1866,6 +1959,15 @@ export default function LiveInterview() {
   const [currentAiSpeech, setCurrentAiSpeech] = useState("");
   const currentAiSpeechRef = useRef("");
 
+  // Conversation panel: keep the newest turn in view as turns complete and
+  // as the live captions grow.
+  useEffect(() => {
+    const el = conversationScrollRef.current;
+    if (el && showConversation) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [askedQuestions, recordedAnswers, currentAiSpeech, liveCandidateCaption, userAnswer, showConversation]);
+
   // Real-time Question-Answer Intelligence & Reinforcement State
   const [activeAnswerEvaluation, setActiveAnswerEvaluation] = useState<MLAnswerEvaluation | null>(null);
   const activeAnswerEvaluationRef = useRef<MLAnswerEvaluation | null>(null);
@@ -2164,6 +2266,9 @@ export default function LiveInterview() {
     }
 
     if (isRecording && recognitionRef.current) {
+      // Submitting ends this answer's recognition session — onend must not
+      // restart it for the next question until the candidate taps the mic.
+      recognitionActiveRef.current = false;
       recognitionRef.current.stop();
       setIsRecording(false);
     }
@@ -2189,6 +2294,12 @@ export default function LiveInterview() {
     userAnswerRef.current = "";
     setLiveCandidateCaption("");
     liveCandidateCaptionRef.current = "";
+    // The recorded answer's recognition transcript starts fresh next turn.
+    recognitionFinalRef.current = "";
+    if (recognitionSilenceTimerRef.current) {
+      clearTimeout(recognitionSilenceTimerRef.current);
+      recognitionSilenceTimerRef.current = null;
+    }
     userSpokeSinceLastQuestionRef.current = false;
     setActiveAnswerEvaluation(null);
     activeAnswerEvaluationRef.current = null;
@@ -2276,6 +2387,9 @@ export default function LiveInterview() {
     companyName,
   ]);
 
+  // Keep the submit-path ref current for recognition auto-submit timers.
+  handleNextQuestionRef.current = handleNextQuestion;
+
   // Submit the current answer AND finish the stage in one step (used once the
   // goal is reached and the candidate chooses their scorecard).
   const handleSubmitAndFinish = useCallback(async () => {
@@ -2291,6 +2405,7 @@ export default function LiveInterview() {
       return;
     }
     if (isRecording && recognitionRef.current) {
+      recognitionActiveRef.current = false;
       recognitionRef.current.stop();
       setIsRecording(false);
     }
@@ -2321,15 +2436,13 @@ export default function LiveInterview() {
   ]);
 
   // ─── Automated Voice Answer Completion Detector ─────────────────────────
-  // Evaluates candidate speech pause and transcript content, auto-advancing the loop
-  // only if Gemini Live has not already started its natural voice response.
+  // Evaluates candidate speech pause and transcript content, auto-advancing the loop.
   const checkAndTriggerAutoAdvance = useCallback((triggerSource: "silence" | "turn_complete") => {
     if (
       isSubmittingAnswerRef.current ||
       isFinishingRef.current ||
       isPausedRef.current ||
-      isAiSpeakingRef.current ||
-      liveSessionRef.current?.isAiResponding()
+      isAiSpeakingRef.current
     ) {
       return;
     }
@@ -2520,10 +2633,7 @@ export default function LiveInterview() {
               setActiveAnswerEvaluation(evalResult);
               activeAnswerEvaluationRef.current = evalResult;
 
-              if (
-                (evalResult.isSubstantiveAnswer && evalResult.shouldAutoAdvance && evalResult.relevanceScore >= 25) ||
-                evalResult.intent === "ADMISSION_DONT_KNOW"
-              ) {
+              if (evalResult.isSubstantiveAnswer && evalResult.shouldAutoAdvance && evalResult.relevanceScore >= 25) {
                 const answerToRecord = ensureRomanScript(candidateText);
                 const updatedAnswers = [...recordedAnswersRef.current, answerToRecord];
                 recordedAnswersRef.current = updatedAnswers;
@@ -2537,18 +2647,10 @@ export default function LiveInterview() {
                 askedQuestionsRef.current = updatedQuestions;
                 setAskedQuestions(updatedQuestions);
 
-                lastRecordedAnswerTurnRef.current = {
-                  index: updatedAnswers.length - 1,
-                  recordedAt: Date.now(),
-                  text: answerToRecord,
-                };
-
                 syncLiveProgressToDb(updatedQuestions, updatedAnswers);
                 userSpokeSinceLastQuestionRef.current = false;
 
                 const answeredCount = updatedAnswers.length;
-                toast.success(`✓ Answer recorded (Q${answeredCount})`, { duration: 2500 });
-
                 if (answeredCount >= stageTarget && !wrapUpFiredRef.current) {
                   setInterviewPhase("wrapup");
                   interviewPhaseRef.current = "wrapup";
@@ -2589,17 +2691,31 @@ export default function LiveInterview() {
         lastAiFinishedSpeakingTimeRef.current = 0; // candidate started speaking
         clearAutoAdvanceTimer();
       } else {
-        // Candidate stopped speaking: if candidate ACTUALLY spoke real words and AI is silent, trigger debounced silence detector
+        // Candidate stopped speaking (mic VAD true→false): if candidate
+        // ACTUALLY spoke real words and AI is silent, trigger the debounced
+        // auto-advance detector. When the live transcript already holds a
+        // substantive answer (>= MIN_WORDS non-filler words), the VAD signal
+        // is trustworthy, so use the short 900ms grace window; otherwise
+        // keep the slower 1500ms transcript-silence backstop. Filler-only
+        // speech never shortens the window, and checkAndTriggerAutoAdvance
+        // re-validates everything before advancing.
         if (
           !isAiSpeakingRef.current &&
           !isPausedRef.current &&
           !isFinishingRef.current &&
           userSpokeSinceLastQuestionRef.current
         ) {
+          const transcriptSoFar = (
+            liveCandidateCaptionRef.current ||
+            userAnswerRef.current ||
+            ""
+          ).trim();
+          const hasSubstantiveAnswer =
+            countSubstantiveWords(transcriptSoFar) >= MIN_WORDS_FOR_AUTO_ADVANCE;
           clearAutoAdvanceTimer();
           autoAdvanceTimerRef.current = setTimeout(() => {
             checkAndTriggerAutoAdvance("silence");
-          }, VOICE_AUTO_ADVANCE_SILENCE_MS);
+          }, hasSubstantiveAnswer ? VAD_AUTO_ADVANCE_GRACE_MS : VOICE_AUTO_ADVANCE_SILENCE_MS);
         }
       }
     };
@@ -2615,33 +2731,6 @@ export default function LiveInterview() {
       const normalized = normalizeTranscriptForLanguage(cumulative, selectedLanguageRef.current);
       if (isAcousticNoiseTranscript(normalized)) {
         return;
-      }
-
-      // If trailing inputTranscription words from the just-recorded turn arrive right as AI starts speaking,
-      // update that recorded answer cleanly instead of treating them as a brand-new turn.
-      const justRecorded = lastRecordedAnswerTurnRef.current;
-      if (
-        isAiSpeakingRef.current &&
-        justRecorded &&
-        Date.now() - justRecorded.recordedAt < 1500
-      ) {
-        const updatedText = ensureRomanScript(normalized);
-        if (updatedText.length > justRecorded.text.length) {
-          const nextAnswers = [...recordedAnswersRef.current];
-          if (nextAnswers[justRecorded.index] !== undefined) {
-            nextAnswers[justRecorded.index] = updatedText;
-            recordedAnswersRef.current = nextAnswers;
-            setRecordedAnswers(nextAnswers);
-            lastRecordedAnswerTurnRef.current = { ...justRecorded, text: updatedText };
-            syncLiveProgressToDb(askedQuestionsRef.current, nextAnswers);
-          }
-        }
-        return;
-      }
-
-      if (!isAiSpeakingRef.current) {
-        lastRecordedAnswerTurnRef.current = null;
-        clearAutoAdvanceTimer();
       }
 
       // ── Fast path: update caption and refs immediately (zero processing cost) ──
@@ -2709,10 +2798,15 @@ export default function LiveInterview() {
       setCurrentAiSpeech(cleaned);
     };
     session.onTurnComplete = () => {
-      // Gemini Live serverContent.turnComplete marks the end of the AI's response turn.
-      // Do not trigger auto-advance here — answer detection is driven by onAiSpeaking(true)
-      // for native voice responses and by the silence timer fallback when Gemini hasn't responded.
-      lastRecordedAnswerTurnRef.current = null;
+      // Supporting signal from Gemini Live: when server marks turnComplete, verify with ML intelligence and auto-advance
+      if (
+        !isAiSpeakingRef.current &&
+        !isPausedRef.current &&
+        !isFinishingRef.current &&
+        userSpokeSinceLastQuestionRef.current
+      ) {
+        checkAndTriggerAutoAdvance("turn_complete");
+      }
     };
     session.onError = (message) => {
       // Surface the failure to the candidate with Reconnect / text-mode
@@ -2851,6 +2945,44 @@ export default function LiveInterview() {
     }
   };
 
+  // ─── Fallback Speech Recognition Auto-Detection ─────────────────────────
+  // The standard (non-Gemini-Live) mic mode detects answers BY ITSELF:
+  // transcripts are rebuilt from each event's full result list (finals
+  // accumulate, interim is a live caption — never appended twice), a 2.5s
+  // silence decides the answer has ended, and a substantive answer is
+  // auto-submitted through the exact same path as the manual submit button.
+  const clearRecognitionSilenceTimer = () => {
+    if (recognitionSilenceTimerRef.current) {
+      clearTimeout(recognitionSilenceTimerRef.current);
+      recognitionSilenceTimerRef.current = null;
+    }
+  };
+
+  const armRecognitionSilenceTimer = () => {
+    clearRecognitionSilenceTimer();
+    recognitionSilenceTimerRef.current = setTimeout(() => {
+      recognitionSilenceTimerRef.current = null;
+      if (!recognitionActiveRef.current || recognitionManualStopRef.current) return;
+      if (isPausedRef.current || isFinishingRef.current || isSubmittingAnswerRef.current) return;
+
+      const finalText = recognitionFinalRef.current.trim();
+      if (shouldAutoSubmitRecognitionAnswer(finalText)) {
+        // Answer detected: end recognition and submit via the shared
+        // manual-submit path (records the answer, advances the question).
+        recognitionActiveRef.current = false;
+        try {
+          recognitionRef.current?.stop();
+        } catch {}
+        setIsRecording(false);
+        toast.success("Answer detected — submitting");
+        handleNextQuestionRef.current?.("auto");
+      }
+      // Too short / filler-only: keep listening. The still-running session
+      // (or the onend restart below) keeps capturing; the next result
+      // re-arms this timer.
+    }, RECOGNITION_SILENCE_AUTO_SUBMIT_MS);
+  };
+
   // Multilingual Speech Recognition (STT)
   const toggleSpeechRecognition = () => {
     if (!isMicOn) {
@@ -2859,8 +2991,14 @@ export default function LiveInterview() {
     }
 
     if (isRecording) {
+      // Manual stop: never auto-submit and never auto-restart afterwards.
+      recognitionManualStopRef.current = true;
+      recognitionActiveRef.current = false;
+      clearRecognitionSilenceTimer();
       if (recognitionRef.current) {
-        recognitionRef.current.stop();
+        try {
+          recognitionRef.current.stop();
+        } catch {}
       }
       setIsRecording(false);
       return;
@@ -2875,48 +3013,104 @@ export default function LiveInterview() {
       return;
     }
 
-    try {
-      const recognition = new SpeechRecognition();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = activeLang.speechCode || (activeLang.code === "ur-Roman" ? "ur-PK" : activeLang.code);
+    // Seed this answer's final transcript with anything already typed/spoken
+    // for the current question so recognition continues from it, not over it.
+    recognitionManualStopRef.current = false;
+    recognitionActiveRef.current = true;
+    recognitionFinalRef.current = (userAnswerRef.current || "").trim();
 
-      recognition.onstart = () => {
-        setIsRecording(true);
-        toast.success(COMMON_ENGLISH_LABELS.listeningStarted);
-      };
+    const startRecognitionInstance = () => {
+      if (!recognitionActiveRef.current || recognitionManualStopRef.current) return;
+      try {
+        const recognition = new SpeechRecognition();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = activeLang.speechCode || (activeLang.code === "ur-Roman" ? "ur-PK" : activeLang.code);
 
-      recognition.onresult = (event: any) => {
-        let transcript = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          transcript += event.results[i][0].transcript;
-        }
-        if (transcript) {
-          const normalized = normalizeTranscriptForLanguage(transcript, selectedLanguageRef.current);
-          setUserAnswer((prev) => (prev ? `${prev} ${normalized}` : normalized));
-          userAnswerRef.current = (userAnswerRef.current ? `${userAnswerRef.current} ${normalized}` : normalized);
-          userSpokeSinceLastQuestionRef.current = true;
-          applyLanguageDetection(normalized);
-          metricsEngineRef.current?.onTranscript(normalized);
-        }
-      };
+        // Finals accumulated before THIS instance started (previous
+        // instances of the same answer, after browser-ended restarts).
+        const instanceBase = recognitionFinalRef.current;
 
-      recognition.onerror = (event: any) => {
-        console.warn("Speech recognition notice:", event?.error);
-        if (event.error !== "no-speech") {
-          setIsRecording(false);
-        }
-      };
+        recognition.onstart = () => {
+          setIsRecording(true);
+        };
 
-      recognition.onend = () => {
+        recognition.onresult = (event: any) => {
+          // Rebuild from the event's COMPLETE result list — finals and
+          // interim are derived fresh every event, so a phrase can never
+          // be appended twice (the old resultIndex-append bug).
+          const segments: SpeechResultSegment[] = [];
+          for (let i = 0; i < event.results.length; i++) {
+            const result = event.results[i];
+            segments.push({
+              transcript: result?.[0]?.transcript || "",
+              isFinal: Boolean(result?.isFinal),
+            });
+          }
+          const { finalText, interimText } = buildSpeechTranscript(segments);
+          const combinedFinal = [instanceBase, finalText].filter(Boolean).join(" ");
+          recognitionFinalRef.current = combinedFinal;
+
+          const displayText = [combinedFinal, interimText].filter(Boolean).join(" ");
+          if (displayText) {
+            const normalized = normalizeTranscriptForLanguage(displayText, selectedLanguageRef.current);
+            setUserAnswer(normalized);
+            userAnswerRef.current = normalized;
+            if (!isAcousticNoiseTranscript(normalized)) {
+              userSpokeSinceLastQuestionRef.current = true;
+            }
+            applyLanguageDetection(normalized);
+            metricsEngineRef.current?.onTranscript(normalized);
+          }
+
+          // Every new result pushes the answer-end decision out by the
+          // full silence window.
+          armRecognitionSilenceTimer();
+        };
+
+        recognition.onerror = (event: any) => {
+          console.warn("Speech recognition notice:", event?.error);
+          if (event.error === "not-allowed" || event.error === "service-not-allowed" || event.error === "audio-capture") {
+            // Permission / hardware failures will not heal by restarting.
+            recognitionActiveRef.current = false;
+            clearRecognitionSilenceTimer();
+            setIsRecording(false);
+          }
+          // "no-speech" and transient errors fall through to onend, which
+          // restarts continuous listening while the answer is still active.
+        };
+
+        recognition.onend = () => {
+          if (
+            recognitionActiveRef.current &&
+            !recognitionManualStopRef.current &&
+            !isSubmittingAnswerRef.current &&
+            !isFinishingRef.current
+          ) {
+            // Browser ended the session mid-answer (silence cap, transient
+            // error): keep listening for the same answer.
+            setTimeout(() => {
+              if (recognitionActiveRef.current && !recognitionManualStopRef.current) {
+                startRecognitionInstance();
+              }
+            }, 250);
+          } else {
+            setIsRecording(false);
+          }
+        };
+
+        recognitionRef.current = recognition;
+        recognition.start();
+      } catch (err) {
+        console.warn("Speech recognition initialization fallback:", err);
+        recognitionActiveRef.current = false;
         setIsRecording(false);
-      };
+      }
+    };
 
-      recognitionRef.current = recognition;
-      recognition.start();
-    } catch (err) {
-      console.warn("Speech recognition initialization fallback:", err);
-      setIsRecording(false);
+    startRecognitionInstance();
+    if (recognitionActiveRef.current) {
+      toast.success(COMMON_ENGLISH_LABELS.listeningStarted);
     }
   };
 
@@ -3906,6 +4100,84 @@ export default function LiveInterview() {
               </div>
             </div>
 
+          </div>
+
+          {/* ── Conversation Log: completed turns + live captions ─────────
+              Updates live in both modes: completed Q/A pairs come from
+              askedQuestions/recordedAnswers, and the in-progress turn shows
+              the current AI speech plus the candidate's live caption. */}
+          <div className="bg-[#111116] border border-white/[0.06] rounded-2xl md:rounded-[24px] shadow-xl overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowConversation((v) => !v)}
+              aria-expanded={showConversation}
+              className="flex items-center justify-between w-full px-4 py-3 text-xs font-semibold text-white/90 hover:bg-white/[0.03] transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <MessageSquare size={14} className="text-[#ff4626]" />
+                Conversation
+                {recordedAnswers.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-white/[0.06] text-[10px] font-bold text-white/60">
+                    {recordedAnswers.length} {recordedAnswers.length === 1 ? "turn" : "turns"}
+                  </span>
+                )}
+              </span>
+              <ChevronRight
+                size={14}
+                className={`text-white/40 transition-transform ${showConversation ? "rotate-90" : ""}`}
+              />
+            </button>
+            {showConversation && (
+              <div
+                ref={conversationScrollRef}
+                className="max-h-64 lg:max-h-80 overflow-y-auto px-4 pb-4 space-y-3"
+              >
+                {askedQuestions.length === 0 && !currentAiSpeech && !liveCandidateCaption && !userAnswer ? (
+                  <p className="text-[11px] text-white/40 leading-relaxed">
+                    Your conversation with the interviewer will appear here, turn by turn.
+                  </p>
+                ) : (
+                  <>
+                    {askedQuestions.map((q, i) => (
+                      <div key={i} className="space-y-1.5">
+                        <div>
+                          <span className="text-[10px] font-bold text-[#ff6040] block">
+                            Interviewer · Q{i + 1}
+                          </span>
+                          <p className="text-[11px] text-[#d1d1dc] leading-relaxed">{q}</p>
+                        </div>
+                        {recordedAnswers[i] && (
+                          <div>
+                            <span className="text-[10px] font-bold text-emerald-400 block">You</span>
+                            <p className="text-[11px] text-white/85 leading-relaxed">{recordedAnswers[i]}</p>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {currentAiSpeech && askedQuestions[askedQuestions.length - 1] !== currentAiSpeech && (
+                      <div>
+                        <span className="text-[10px] font-bold text-[#ff6040] flex items-center gap-1.5">
+                          Interviewer
+                          {isAiSpeaking && <span className="size-1.5 rounded-full bg-[#ff6040] animate-pulse" />}
+                        </span>
+                        <p className="text-[11px] text-[#d1d1dc] leading-relaxed">{currentAiSpeech}</p>
+                      </div>
+                    )}
+                    {(liveCandidateCaption || userAnswer) && (
+                      <div>
+                        <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1.5">
+                          You
+                          <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        </span>
+                        <p className="text-[11px] text-white/85 italic leading-relaxed">
+                          {liveCandidateCaption || userAnswer}
+                        </p>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </section>
       </main>

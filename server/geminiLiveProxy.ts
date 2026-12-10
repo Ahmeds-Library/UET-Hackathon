@@ -120,15 +120,18 @@ Conversational Rules:
               // Live captions for both sides — surfaced in the interview UI
               inputAudioTranscription: {},
               outputAudioTranscription: {},
-              // Tuned native VAD: captures first syllable cleanly and waits ~1.1s of silence
-              // so natural thinking pauses don't cut off the candidate mid-sentence.
+              // Fast, self-driven turn detection: high speech sensitivities
+              // and a short 900ms silence window so Gemini ends the
+              // candidate's turn (and replies) quickly instead of waiting on
+              // its slow defaults. Kept in sync with the direct-Google setup
+              // in client/src/lib/geminiLive.ts.
               realtimeInputConfig: {
                 automaticActivityDetection: {
                   disabled: false,
                   startOfSpeechSensitivity: "START_SENSITIVITY_HIGH",
-                  endOfSpeechSensitivity: "END_SENSITIVITY_LOW",
+                  endOfSpeechSensitivity: "END_SENSITIVITY_HIGH",
                   prefixPaddingMs: 300,
-                  silenceDurationMs: 1100,
+                  silenceDurationMs: 900,
                 },
               },
               systemInstruction: {

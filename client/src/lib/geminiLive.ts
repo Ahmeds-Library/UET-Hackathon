@@ -468,15 +468,6 @@ export class GeminiLiveSession {
     return this.noiseTracker.isSpeech();
   }
 
-  /**
-   * True when Gemini Live is currently generating or speaking a response turn.
-   * Used by the UI to avoid sending duplicate [SYSTEM] prompts when native
-   * voice turn-taking has already started an AI response.
-   */
-  isAiResponding(): boolean {
-    return this.isAiTurnActive || this.aiSpeaking || !this.turnCompleteReceived;
-  }
-
   private buildDirectGoogleSetup(config: GeminiLiveStartConfig) {
     const role = config.role || "Software Engineer";
     const company = config.company || "Target Company";
@@ -518,13 +509,17 @@ Conversational Rules:
         },
         inputAudioTranscription: {},
         outputAudioTranscription: {},
+        // Fast, self-driven turn detection: high speech sensitivities and a
+        // short 900ms silence window so Gemini ends the candidate's turn (and
+        // replies) quickly instead of waiting on its slow defaults. Kept in
+        // sync with the server proxy setup in server/geminiLiveProxy.ts.
         realtimeInputConfig: {
           automaticActivityDetection: {
             disabled: false,
             startOfSpeechSensitivity: "START_SENSITIVITY_HIGH",
-            endOfSpeechSensitivity: "END_SENSITIVITY_LOW",
+            endOfSpeechSensitivity: "END_SENSITIVITY_HIGH",
             prefixPaddingMs: 300,
-            silenceDurationMs: 1100,
+            silenceDurationMs: 900,
           },
         },
         systemInstruction: {
@@ -902,7 +897,6 @@ Conversational Rules:
       // - If candidate is quiet / ambient room sound, suppress audio transmission to prevent speaker bleed echo
       if (isAudioPlaying) {
         if (this.smoothedLevel > 0.065) {
-          this.aiSpeechCooldownUntil = 0;
           this.clearPlayback();
         } else {
           return;
@@ -1051,7 +1045,6 @@ Conversational Rules:
     }
 
     if (serverContent.turnComplete) {
-      this.isAiTurnActive = false;
       this.turnCompleteReceived = true;
       if (this.userTurnText) this.onUserTranscript(this.userTurnText, true);
       if (this.aiTurnText) this.onAiTranscript(this.aiTurnText, true);
@@ -1154,9 +1147,9 @@ Conversational Rules:
           if (!stillPlaying && this.aiSpeaking) {
             this.aiSpeaking = false;
             this.isAiTurnActive = false;
-            // Set post-speech cooldown: suppress mic for 300ms so the AI doesn't
-            // hear its own speaker echo while keeping immediate candidate replies snappy.
-            this.aiSpeechCooldownUntil = Date.now() + 300;
+            // Set post-speech cooldown: suppress mic for 700ms so the AI doesn't
+            // hear its own speaker echo and answer its own question.
+            this.aiSpeechCooldownUntil = Date.now() + 700;
             this.onAiSpeaking(false);
           }
         }, 80);

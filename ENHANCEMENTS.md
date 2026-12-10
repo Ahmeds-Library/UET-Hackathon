@@ -176,3 +176,29 @@ The live voice interview (Gemini Live) no longer dies silently, and it now recov
 - Connection state is always visible in the status column: Connecting / Live / Reconnecting… / Voice disconnected (idle), alongside the existing "Voice offline — retry" control for error/closed. The idle avatar video keeps rendering during reconnecting (it is driven by speaking state, not connection state), so the stage never blanks.
 
 **Verification:** `npx vitest run client/src/lib/geminiLive.test.ts client/src/pages/LiveInterview.multilingual.test.tsx` — 35/35 pass. `npx tsc --noEmit` — clean. `npx vite build` — passes (pre-existing >500 kB chunk warning only).
+
+## Round 6: Automatic answer & conversation detection
+
+The real-time interview now detects answers and the conversation BY ITSELF in both voice modes — the candidate no longer has to tap anything to submit an answer, and the whole conversation is visible while it happens.
+
+**Turn detection tuning (Gemini Live)**
+- Both setup objects — `buildDirectGoogleSetup` in `client/src/lib/geminiLive.ts` and the proxy setup in `server/geminiLiveProxy.ts` — now send the identical `realtimeInputConfig.automaticActivityDetection`: `disabled: false`, `START_SENSITIVITY_HIGH` / `END_SENSITIVITY_HIGH`, `prefixPaddingMs: 300`, `silenceDurationMs: 900`. Gemini's own end-of-speech detection no longer runs on its slow defaults, so turns close (and the interviewer replies) noticeably faster.
+
+**VAD-driven answer detection (Gemini Live mode, `LiveInterview.tsx`)**
+- The mic worklet's `onUserSpeaking` was already wired to the silence timer; it now discriminates: on the true→false speech edge, if the live transcript already holds a substantive answer (`countSubstantiveWords` ≥ `MIN_WORDS_FOR_AUTO_ADVANCE` = 3 non-filler words) and the candidate has spoken since the last question, `checkAndTriggerAutoAdvance("silence")` is attempted after a short **900ms** grace (`VAD_AUTO_ADVANCE_GRACE_MS`). Otherwise the existing 1500ms transcript-silence timer remains as backstop, and the server `turnComplete` path is unchanged. Filler-only speech never shortens the window, and the auto-advance function re-validates (noise, conversational/proctoring replies, ML classification, relevance) before advancing — no logic was duplicated.
+
+**Fallback SpeechRecognition auto-detection (`LiveInterview.tsx`)**
+- **Duplication bug fixed:** `onresult` used to loop from `resultIndex` and APPEND the whole interim+final text to `userAnswer` on every event, repeating phrases. It now rebuilds from the event's complete result list via the pure helper `buildSpeechTranscript(segments)` — finals accumulate in order, interim is kept separate as the live caption, and the same words can never be appended twice. Finals also accumulate correctly across browser-ended recognition restarts (`instanceBase` seeding).
+- **Automatic answer end:** every result re-arms a silence timer (`RECOGNITION_SILENCE_AUTO_SUBMIT_MS` = 2500ms). When it fires, `shouldAutoSubmitRecognitionAnswer(finalText)` decides: ≥ 3 substantive (non-filler) words and not acoustic noise → recognition stops, a "Answer detected — submitting" toast shows, and the answer goes through the exact same `handleNextQuestion("auto")` path as the manual submit button (via `handleNextQuestionRef`, always current). Too short / filler-only → keep listening, nothing is submitted.
+- **Continuous listening:** `recognition.onend` restarts recognition (fresh instance after 250ms) while the answer is still active; a manual mic tap-off sets a manual-stop flag that blocks both restart and auto-submit, and submit/finish/cheating paths mark the session inactive so `onend` never resurrects it. Permission/hardware errors (`not-allowed`, `audio-capture`) stop cleanly instead of looping.
+- The transcript helpers (`buildSpeechTranscript`, `countSubstantiveWords`, `shouldAutoSubmitRecognitionAnswer`) are pure and exported, with unit tests in `client/src/pages/LiveInterview.autoDetect.test.ts` (9 tests, including a regression test proving successive events never duplicate).
+
+**Conversation panel (`LiveInterview.tsx`)**
+- A compact, collapsible "Conversation" card now sits in the right column (below the stage on mobile, since that column stacks after it). It lists completed turns in order — interviewer question (`askedQuestions`) with the candidate's answer (`recordedAnswers`) — followed by the in-progress turn: the current AI speech (with a speaking pulse) and the candidate's live caption (`liveCandidateCaption` in Live mode, `userAnswer` — final + interim — in fallback mode). It auto-scrolls to the newest turn as turns complete and captions grow, shows a turn count badge, and reuses the page's existing card styles. It updates live in BOTH modes.
+
+**Verification:** `npx vitest run client/src/lib/geminiLive.test.ts client/src/pages/LiveInterview.multilingual.test.tsx client/src/pages/LiveInterview.autoDetect.test.ts` — 44/44 pass; `server/geminiLiveProxy.test.ts` — 8/8 pass. `npx tsc --noEmit` — clean. `npx vite build` — passes (pre-existing >500 kB chunk warning only).
+
+**Caveats**
+- The 900ms VAD grace relies on the existing worklet VAD + transcript content; in very noisy rooms the noise-floor tracker may hold "speaking" longer, in which case the 1500ms backstop and Gemini's own 900ms activity detection still close the turn.
+- Fallback auto-submit depends on the browser's Web Speech API result cadence; the 2500ms silence window is measured from the last result event, not raw audio, so a browser that streams interim results slowly may submit slightly later — never earlier.
+- The conversation panel pairs `askedQuestions[i]` with `recordedAnswers[i]`, the same pairing the end-of-interview report already uses; a question the AI re-asks verbatim is shown once as the current turn instead of being duplicated in the log.
