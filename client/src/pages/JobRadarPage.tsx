@@ -19,7 +19,6 @@ import {
   Globe2,
   Info,
   Layers,
-  LockKeyhole,
   MapPin,
   RefreshCw,
   Search,
@@ -65,53 +64,6 @@ const platformMeta: Record<
   themuse: { name: "The Muse", Icon: SiMeta, color: "#06b6d4" },
   jobicy: { name: "Jobicy", Icon: SiUpwork, color: "#8b5cf6" },
 };
-
-const SAMPLE_LOCKED_JOBS = [
-  {
-    id: "sample-locked-1",
-    title: "Senior Full Stack Engineer (React / Node / Cloud)",
-    company: "Capregsoft",
-    monogram: "CS",
-    location: "Lahore, Pakistan · Hybrid",
-    salary: "PKR 350k – 550k / mo",
-    workMode: "Hybrid",
-    match: "98%",
-    skills: ["React", "TypeScript", "Node.js", "Docker", "AWS"],
-  },
-  {
-    id: "sample-locked-2",
-    title: "AI Systems Software Engineer",
-    company: "Motive (KeepTruckin)",
-    monogram: "MO",
-    location: "Lahore, Pakistan · Remote",
-    salary: "PKR 400k – 650k / mo",
-    workMode: "Remote",
-    match: "95%",
-    skills: ["Python", "FastAPI", "PostgreSQL", "PyTorch", "Redis"],
-  },
-  {
-    id: "sample-locked-3",
-    title: "Frontend Engineering Lead",
-    company: "Systems Limited",
-    monogram: "SL",
-    location: "Lahore, Pakistan · On-site",
-    salary: "PKR 450k – 700k / mo",
-    workMode: "On-site",
-    match: "94%",
-    skills: ["Next.js", "Tailwind CSS", "Architecture", "GraphQL"],
-  },
-  {
-    id: "sample-locked-4",
-    title: "Cloud Native Backend Developer",
-    company: "Arbisoft",
-    monogram: "AB",
-    location: "Lahore, Pakistan · Hybrid",
-    salary: "PKR 300k – 480k / mo",
-    workMode: "Hybrid",
-    match: "92%",
-    skills: ["Go", "Kubernetes", "gRPC", "Microservices", "CI/CD"],
-  },
-];
 
 function formatPostedAgo(postedAt?: string | null): string | null {
   if (!postedAt) return null;
@@ -170,6 +122,21 @@ export default function JobRadarPage() {
     }
   });
 
+  const [guestBannerDismissed, setGuestBannerDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("careertwin_guest_banner_dismissed") === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  const dismissGuestBanner = () => {
+    setGuestBannerDismissed(true);
+    try {
+      localStorage.setItem("careertwin_guest_banner_dismissed", "1");
+    } catch {}
+  };
+
   const toggleApplyJob = (e: React.MouseEvent, job: any) => {
     e.preventDefault();
     setAppliedJobs((prev) => {
@@ -214,10 +181,10 @@ export default function JobRadarPage() {
       workMode: activeModeFilter,
       platform: activePlatformFilter,
     },
-    { enabled: isAuthenticated, staleTime: 60 * 1000, refetchInterval: 60_000, refetchOnWindowFocus: true }
+    { staleTime: 60 * 1000, refetchInterval: 60_000, refetchOnWindowFocus: true }
   );
 
-  const userLocation = profileQuery.data?.location || "Lahore, Pakistan";
+  const userLocation = profileQuery.data?.location || liveJobsQuery.data?.userLocation || "Islamabad, Pakistan";
   const targetRole = profileQuery.data?.targetRole || profileQuery.data?.careerField || "Software Engineer";
 
   const allJobs = useMemo(() => {
@@ -385,7 +352,7 @@ export default function JobRadarPage() {
             Real-time opportunities prioritized for your location and verified skills using 5 platform connectors (LinkedIn, Indeed, Upwork, GitHub, Fiverr). Review CareerOps Blocks A–H intelligence reports, apply directly on official portals, or simulate interview practice.
           </p>
           <div className="ct-profile-hero-note">
-            <ShieldCheck size={14} /> Factual match signals · Verified legitimate career boards only · {isAuthenticated ? `${allJobs.length} Live listings indexed.` : "Sign in to unlock personalized radar."}
+            <ShieldCheck size={14} /> Factual match signals · Verified legitimate career boards only · {`${allJobs.length} Live listings indexed.`}
           </div>
         </div>
 
@@ -394,13 +361,13 @@ export default function JobRadarPage() {
             <Flame size={32} />
           </span>
           <strong className="text-xl font-bold text-[var(--text)]">
-            {isAuthenticated ? `${filteredJobs.length} Opportunities` : "Opportunity Radar"}
+            {`${filteredJobs.length} Opportunities`}
           </strong>
           <small className="text-xs text-[var(--text-muted)]">
-            {isAuthenticated ? `Targeting ${targetRole}` : "Sign in to Unlock 100+ Live Jobs"}
+            {`Targeting ${targetRole}`}
           </small>
           <em><Sparkles size={13} /> 5 Connectors Active</em>
-          {isAuthenticated && (
+          {(
             <span className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-500 mt-1">
               <span className="relative flex size-2">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
@@ -413,32 +380,53 @@ export default function JobRadarPage() {
             </span>
           )}
           <div className="ct-account-photo-actions mt-2">
-            {isAuthenticated ? (
-              <button
-                className="ct-button ct-button--secondary ct-button--calm text-xs"
-                type="button"
-                onClick={() => {
-                  void liveJobsQuery.refetch();
-                  setCurrentPage(1);
-                }}
-                disabled={liveJobsQuery.isFetching}
-              >
-                <RefreshCw size={13} className={liveJobsQuery.isFetching ? "animate-spin" : ""} />
-                <span>{liveJobsQuery.isFetching ? "Scanning…" : "Sync Live Radar"}</span>
-              </button>
-            ) : (
-              <button
-                className="ct-button ct-button--primary text-xs"
-                type="button"
-                onClick={() => setLocation("/login?next=%2Fjobs")}
-              >
-                <LockKeyhole size={13} />
-                <span>Sign in to Unlock</span>
-              </button>
-            )}
+            <button
+              className="ct-button ct-button--secondary ct-button--calm text-xs"
+              type="button"
+              onClick={() => {
+                void liveJobsQuery.refetch();
+                setCurrentPage(1);
+              }}
+              disabled={liveJobsQuery.isFetching}
+            >
+              <RefreshCw size={13} className={liveJobsQuery.isFetching ? "animate-spin" : ""} />
+              <span>{liveJobsQuery.isFetching ? "Scanning…" : "Sync Live Radar"}</span>
+            </button>
           </div>
         </aside>
       </section>
+
+      {/* ─── Guest personalize banner (list stays fully visible) ─── */}
+      {!isAuthenticated && !authLoading && !guestBannerDismissed && (
+        <div
+          className="ct-guest-banner"
+          role="note"
+          data-testid="job-radar-personalize-banner"
+          style={{ width: "min(100%, 1180px)", margin: "0 auto 12px" }}
+        >
+          <p>
+            <Sparkles size={14} aria-hidden="true" /> You are browsing live jobs as a guest.{" "}
+            <strong>Sign in to personalize matches for your profile.</strong>
+          </p>
+          <div className="ct-guest-banner-actions">
+            <button
+              type="button"
+              className="ct-button ct-button--primary text-xs"
+              onClick={() => setLocation("/login?next=%2Fjobs")}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              className="ct-guest-banner-dismiss"
+              onClick={dismissGuestBanner}
+              aria-label="Dismiss sign-in banner"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ─── Main Job Radar Container ────────────────────────────── */}
       <section
@@ -744,17 +732,9 @@ export default function JobRadarPage() {
         {/* ─── Results Summary Bar ─────────────────────────────────── */}
         <div className="flex items-center justify-between text-xs text-[var(--text-muted)] px-1">
           <span>
-            {isAuthenticated ? (
-              <>
-                Showing <strong className="text-[var(--text)] font-semibold">{filteredJobs.length > 0 ? (currentPage - 1) * ITEMS_PER_PAGE + 1 : 0}–{Math.min(currentPage * ITEMS_PER_PAGE, filteredJobs.length)}</strong> of <strong className="text-[var(--text)] font-semibold">{filteredJobs.length}</strong> opportunities
-              </>
-            ) : (
-              <span>
-                Locked Preview · <strong className="text-[var(--text)] font-semibold">100+ Opportunities Ready</strong>
-              </span>
-            )}
+            Showing <strong className="text-[var(--text)] font-semibold">{filteredJobs.length > 0 ? (currentPage - 1) * ITEMS_PER_PAGE + 1 : 0}–{Math.min(currentPage * ITEMS_PER_PAGE, filteredJobs.length)}</strong> of <strong className="text-[var(--text)] font-semibold">{filteredJobs.length}</strong> opportunities
           </span>
-          {isAuthenticated && totalPages > 1 && (
+          {totalPages > 1 && (
             <span className="font-semibold text-[var(--text)]">
               Page {currentPage} of {totalPages} (20 per page)
             </span>
@@ -762,104 +742,48 @@ export default function JobRadarPage() {
         </div>
 
         {/* ─── High-Hook Job Cards Grid (Content-Fitting & High Visibility) ─── */}
-        {!isAuthenticated ? (
+        {liveJobsQuery.isLoading && allJobs.length === 0 ? (
           <div
-            className="relative rounded-2xl overflow-hidden border border-[var(--border)] bg-[var(--surface-raised)] min-h-[480px] flex items-center justify-center p-4 sm:p-8"
-            data-testid="locked-job-radar-preview"
+            className="grid grid-cols-1 md:grid-cols-2 gap-4"
+            role="status"
+            aria-label="Loading live jobs"
+            data-testid="job-radar-loading"
           >
-            {/* Background blurred teaser cards */}
-            <div
-              className="absolute inset-0 p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-4 filter blur-[6px] opacity-30 select-none pointer-events-none overflow-hidden"
-              aria-hidden="true"
+            {[1, 2, 3, 4].map((i) => (
+              <div
+                key={i}
+                className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 animate-pulse"
+                aria-hidden="true"
+              >
+                <div className="flex items-center gap-3 mb-3">
+                  <div className="size-11 rounded-xl bg-[var(--surface-raised)]" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3 rounded bg-[var(--surface-raised)] w-1/2" />
+                    <div className="h-3 rounded bg-[var(--surface-raised)] w-1/3" />
+                  </div>
+                </div>
+                <div className="h-4 rounded bg-[var(--surface-raised)] w-3/4 mb-2" />
+                <div className="h-3 rounded bg-[var(--surface-raised)] w-2/3" />
+              </div>
+            ))}
+            <span className="sr-only">Loading live jobs…</span>
+          </div>
+        ) : liveJobsQuery.isError && allJobs.length === 0 ? (
+          <div className="p-12 text-center rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)]">
+            <Compass size={36} className="mx-auto text-[var(--text-muted)] opacity-60 mb-3" />
+            <h3 className="text-base font-semibold text-[var(--text)] m-0">Live jobs could not load</h3>
+            <p className="text-xs text-[var(--text-muted)] mt-1.5 mb-4 max-w-md mx-auto">
+              The live job boards did not respond just now. Check your connection and try again — the radar refreshes itself every minute.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                void liveJobsQuery.refetch();
+              }}
+              className="ct-button ct-button--secondary text-xs px-4 py-2 rounded-xl inline-flex items-center gap-1.5"
             >
-              {SAMPLE_LOCKED_JOBS.map((job) => (
-                <div
-                  key={job.id}
-                  className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 flex flex-col gap-3 shadow-sm"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="size-11 rounded-xl bg-[color-mix(in_srgb,var(--accent)_15%,var(--surface))] flex items-center justify-center font-bold text-sm text-[var(--accent)]">
-                        {job.monogram}
-                      </div>
-                      <div>
-                        <h4 className="font-bold text-sm text-[var(--text)]">{job.title}</h4>
-                        <p className="text-xs text-[var(--text-muted)]">{job.company} · {job.location}</p>
-                      </div>
-                    </div>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[color-mix(in_srgb,var(--accent)_12%,var(--surface-raised))] text-[var(--accent)]">
-                      {job.match} Match
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-                    <span className="font-semibold text-[var(--text)]">{job.salary}</span>
-                    <span>•</span>
-                    <span>{job.workMode}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {job.skills.map((s) => (
-                      <span
-                        key={s}
-                        className="text-[10px] px-2 py-0.5 rounded-md bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-muted)]"
-                      >
-                        {s}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Centered Locked Preview Glassmorphism Banner */}
-            <div className="relative z-10 max-w-lg w-full text-center p-6 sm:p-8 rounded-2xl border border-[color-mix(in_srgb,var(--accent)_35%,var(--border))] bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] backdrop-blur-xl shadow-2xl flex flex-col items-center gap-4">
-              <div className="size-14 rounded-2xl bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))] border border-[color-mix(in_srgb,var(--accent)_35%,var(--border))] text-[var(--accent)] flex items-center justify-center shadow-lg shadow-[color-mix(in_srgb,var(--accent)_20%,transparent)]">
-                <LockKeyhole size={28} />
-              </div>
-
-              <div>
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-full bg-[color-mix(in_srgb,var(--accent)_15%,var(--surface-raised))] text-[var(--accent)] border border-[color-mix(in_srgb,var(--accent)_30%,var(--border))] mb-2">
-                  <Sparkles size={11} /> Live Intelligence Radar
-                </span>
-                <h3 className="text-xl sm:text-2xl font-bold text-[var(--text)] tracking-tight">
-                  Sign in to view live opportunities
-                </h3>
-                <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-2 leading-relaxed">
-                  Real-time live roles aggregated from LinkedIn, Indeed, Upwork, GitHub, and Fiverr tailored to your verified skills, with 1-click AI rehearsal simulators and CareerOps Blocks A–H intelligence.
-                </p>
-              </div>
-
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full pt-1">
-                <button
-                  type="button"
-                  onClick={() => setLocation("/login?next=%2Fjobs")}
-                  className="ct-button ct-button--primary w-full sm:w-auto px-6 py-2.5 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-lg"
-                >
-                  <LockKeyhole size={14} /> Sign In to Access
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLocation("/signup?next=%2Fjobs")}
-                  className="ct-button ct-button--secondary w-full sm:w-auto px-6 py-2.5 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2"
-                >
-                  Create Free Account <ArrowRight size={14} />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 w-full pt-3 border-t border-[var(--border)] text-[11px] text-[var(--text-muted)]">
-                <div className="flex flex-col items-center text-center gap-0.5">
-                  <strong className="text-[var(--text)] font-semibold">100+ Live Roles</strong>
-                  <span>5 Top Platforms</span>
-                </div>
-                <div className="flex flex-col items-center text-center gap-0.5">
-                  <strong className="text-[var(--text)] font-semibold">AI Match Score</strong>
-                  <span>Skills Alignment</span>
-                </div>
-                <div className="flex flex-col items-center text-center gap-0.5">
-                  <strong className="text-[var(--text)] font-semibold">Mock Simulators</strong>
-                  <span>1-Click Practice</span>
-                </div>
-              </div>
-            </div>
+              <RefreshCw size={13} /> Try again
+            </button>
           </div>
         ) : filteredJobs.length === 0 ? (
           <div className="p-12 text-center rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)]">

@@ -1009,6 +1009,446 @@ async function fetchWWRJobs(): Promise<ScrapedJob[]> {
   }
 }
 
+/** Matches engineering / software / data role titles across board feeds. */
+const DEV_ROLE_PATTERN =
+  /engineer|developer|software|frontend|front-end|backend|back-end|full[\s-]?stack|devops|data scientist|data engineer|machine learning|mobile|\bios\b|android|qa|sre|platform/i;
+
+function experienceLevelFromTitle(title?: string): ScrapedJob["experienceLevel"] {
+  const t = (title || "").toLowerCase();
+  if (t.includes("senior") || t.includes("staff") || t.includes("principal")) return "Senior";
+  if (t.includes("junior") || t.includes("entry")) return "Entry / Junior";
+  return "Mid-Level";
+}
+
+// 7. Working Nomads Free Remote Jobs API Scraper (No Auth Required)
+async function fetchWorkingNomadsJobs(): Promise<ScrapedJob[]> {
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), LIVE_FETCH_TIMEOUT_MS);
+    const res = await fetch("https://www.workingnomads.com/api/exposed_jobs/", {
+      headers: { "User-Agent": LIVE_USER_AGENT },
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!Array.isArray(data)) return [];
+
+    return data
+      .filter(
+        (item: any) =>
+          (item.category_name || "").toLowerCase() === "development" ||
+          DEV_ROLE_PATTERN.test(item.title || "")
+      )
+      .slice(0, 25)
+      .map((item: any) => {
+        const skills = extractSkillsFromText(item.tags, item.title);
+        const urlId = String(item.url || "").match(/(\d+)/g)?.pop();
+        const loc = (item.location || "").trim();
+        return {
+          id: `workingnomads-${urlId || Math.random().toString(36).slice(2, 8)}`,
+          title: item.title,
+          company: item.company_name,
+          location: loc
+            ? loc.toLowerCase().includes("remote")
+              ? loc
+              : `Remote (${loc})`
+            : "Remote (Worldwide)",
+          cityKey: "remote",
+          jobUrl: item.url || "https://www.workingnomads.com",
+          workMode: "Remote" as const,
+          salaryRange: "Not listed",
+          experienceLevel: experienceLevelFromTitle(item.title),
+          coreSkills: skills.core,
+          extraSkills: skills.extra,
+          platformSources: ["remoteok"] as JobPlatformSource[],
+          postedAt: normalizePostedAt(item.pub_date),
+          isLive: true,
+          whyRecommended: `Live verified remote opening aggregated from Working Nomads curated board.`,
+          talkingPoints: [
+            `Detail your experience delivering production web features with ${skills.core.slice(0, 2).join(" & ")}.`,
+            `Emphasize autonomous delivery and asynchronous collaboration across time zones.`,
+          ],
+          sourceAts: "remotive" as const,
+        };
+      });
+  } catch {
+    return [];
+  }
+}
+
+// 8. Himalayas Free Remote Jobs API Scraper (No Auth Required)
+async function fetchHimalayasJobs(): Promise<ScrapedJob[]> {
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), LIVE_FETCH_TIMEOUT_MS);
+    const res = await fetch("https://himalayas.app/jobs/api?limit=30", {
+      headers: { "User-Agent": LIVE_USER_AGENT },
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!data || !Array.isArray(data.jobs)) return [];
+
+    const isDevJob = (item: any) => {
+      const cats = [...(item.parentCategories || []), ...(item.categories || [])]
+        .join(" ")
+        .replace(/-/g, " ")
+        .toLowerCase();
+      return (
+        /developer|software|engineering|data|devops/.test(cats) ||
+        DEV_ROLE_PATTERN.test(item.title || "")
+      );
+    };
+
+    return data.jobs.filter(isDevJob).slice(0, 25).map((item: any) => {
+      const skills = extractSkillsFromText(
+        (item.categories || []).join(" ").replace(/-/g, " "),
+        item.title
+      );
+      const restrictions: string[] = Array.isArray(item.locationRestrictions)
+        ? item.locationRestrictions.filter(Boolean)
+        : [];
+      const currency = (item.currency || "USD").toUpperCase();
+      const sym = currency === "USD" ? "$" : `${currency} `;
+      const fmtK = (v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`);
+      const period = (item.salaryPeriod || "annual").toLowerCase() === "monthly" ? "/ mo" : "/ yr";
+      const salaryRange =
+        item.minSalary && item.maxSalary
+          ? `${sym}${fmtK(item.minSalary)} – ${sym}${fmtK(item.maxSalary)} ${period}`
+          : item.minSalary
+            ? `From ${sym}${fmtK(item.minSalary)} ${period}`
+            : "Not listed";
+      const seniorityText = (item.seniority || []).join(" ").toLowerCase();
+      return {
+        id: `himalayas-${item.companySlug || "job"}-${String(item.guid || item.applicationLink || Math.random().toString(36).slice(2, 8)).split("/").pop()}`,
+        title: item.title,
+        company: item.companyName,
+        location: restrictions.length > 0 ? `Remote (${restrictions.join(", ")})` : "Remote (Worldwide)",
+        cityKey: "remote",
+        jobUrl: item.applicationLink || item.guid || "https://himalayas.app",
+        workMode: "Remote" as const,
+        salaryRange,
+        experienceLevel: seniorityText.includes("senior")
+          ? ("Senior" as const)
+          : seniorityText.includes("junior") || seniorityText.includes("entry")
+            ? ("Entry / Junior" as const)
+            : experienceLevelFromTitle(item.title),
+        coreSkills: skills.core,
+        extraSkills: skills.extra,
+        platformSources: ["remotive"] as JobPlatformSource[],
+        postedAt: normalizePostedAt(item.pubDate),
+        isLive: true,
+        whyRecommended: `Live verified remote opening aggregated from Himalayas remote jobs board.`,
+        talkingPoints: [
+          `Highlight experience building robust, scale-ready systems in ${skills.core.slice(0, 2).join(", ")}.`,
+          `Emphasize remote-first communication and ownership of end-to-end delivery.`,
+        ],
+        sourceAts: "remotive" as const,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+// 9. Landing.jobs Free Tech Jobs API Scraper (No Auth Required, Europe Tech)
+async function fetchLandingJobs(): Promise<ScrapedJob[]> {
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), LIVE_FETCH_TIMEOUT_MS);
+    const res = await fetch("https://landing.jobs/api/v1/jobs?limit=30", {
+      headers: { "User-Agent": LIVE_USER_AGENT },
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!Array.isArray(data)) return [];
+
+    const results: ScrapedJob[] = [];
+    for (const item of data) {
+      // The API publishes no company name field; the company slug lives in the job URL (/at/<company>/...)
+      const slugMatch = String(item.url || "").match(/landing\.jobs\/at\/([^/]+)\//);
+      if (!slugMatch) continue;
+      const company = slugMatch[1]
+        .split("-")
+        .map((w: string) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : w))
+        .join(" ");
+      const skills = extractSkillsFromText(item.tags, item.title);
+      const firstLoc = Array.isArray(item.locations) && item.locations.length > 0 ? item.locations[0] : null;
+      const locStr = firstLoc
+        ? `${firstLoc.city || "Europe"}, ${(firstLoc.country_code || "").toUpperCase()}`
+        : "Europe";
+      const isRemote = Boolean(item.remote);
+      const sym =
+        item.currency_code === "EUR"
+          ? "€"
+          : item.currency_code === "USD"
+            ? "$"
+            : item.currency_code === "GBP"
+              ? "£"
+              : `${item.currency_code || ""} `;
+      const salaryRange =
+        item.gross_salary_low && item.gross_salary_high
+          ? `${sym}${Math.round(item.gross_salary_low / 1000)}k – ${sym}${Math.round(item.gross_salary_high / 1000)}k / yr`
+          : item.gross_salary_low
+            ? `From ${sym}${Math.round(item.gross_salary_low / 1000)}k / yr`
+            : "Not listed";
+      results.push({
+        id: `landingjobs-${item.id}`,
+        title: item.title,
+        company,
+        location: isRemote ? `Remote (${locStr})` : `${locStr} · Hybrid`,
+        cityKey: isRemote ? "remote" : "global",
+        jobUrl: item.url || "https://landing.jobs",
+        workMode: isRemote ? ("Remote" as const) : ("Hybrid" as const),
+        salaryRange,
+        experienceLevel: experienceLevelFromTitle(item.title),
+        coreSkills: skills.core,
+        extraSkills: skills.extra,
+        platformSources: ["arbeitnow", "linkedin"] as JobPlatformSource[],
+        postedAt: normalizePostedAt(item.published_at || item.created_at),
+        isLive: true,
+        whyRecommended: `Live verified tech opening from Landing.jobs European tech talent board.`,
+        talkingPoints: [
+          `Demonstrate strong delivery experience with ${skills.core.slice(0, 2).join(" & ")}.`,
+          `Emphasize product collaboration and clean engineering standards.`,
+        ],
+        sourceAts: "direct-portal" as const,
+      });
+      if (results.length >= 25) break;
+    }
+    return results;
+  } catch {
+    return [];
+  }
+}
+
+// 10. GetOnBoard Free Programming Jobs API Scraper (No Auth Required, LatAm Tech)
+async function fetchGetOnBoardJobs(): Promise<ScrapedJob[]> {
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), LIVE_FETCH_TIMEOUT_MS);
+    const res = await fetch("https://www.getonbrd.com/api/v0/categories/programming/jobs?per_page=25", {
+      headers: { "User-Agent": LIVE_USER_AGENT },
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!data || !Array.isArray(data.data)) return [];
+
+    const items = data.data.slice(0, 25);
+
+    // The jobs payload only carries a company id; resolve names from the public companies endpoint
+    const companyIds = Array.from(
+      new Set(
+        items
+          .map((item: any) => item.attributes?.company?.data?.id)
+          .filter((id: unknown): id is string | number => id !== undefined && id !== null)
+      )
+    );
+    const companyNames = new Map<string, string>();
+    await Promise.allSettled(
+      companyIds.map(async (companyId) => {
+        const cController = new AbortController();
+        const cTimeout = setTimeout(() => cController.abort(), LIVE_FETCH_TIMEOUT_MS);
+        try {
+          const cRes = await fetch(`https://www.getonbrd.com/api/v0/companies/${companyId}`, {
+            headers: { "User-Agent": LIVE_USER_AGENT },
+            signal: cController.signal,
+          });
+          if (!cRes.ok) return;
+          const cData = await cRes.json();
+          const name = cData?.data?.attributes?.name;
+          if (name) companyNames.set(String(companyId), name);
+        } catch {
+          // unresolved company names are skipped below
+        } finally {
+          clearTimeout(cTimeout);
+        }
+      })
+    );
+
+    const results: ScrapedJob[] = [];
+    for (const item of items) {
+      const attrs = item.attributes || {};
+      const company = companyNames.get(String(attrs.company?.data?.id));
+      if (!company || !attrs.title) continue; // company name is essential for evaluation/dedupe
+      const skills = extractSkillsFromText(
+        String(attrs.functions || "").replace(/<[^>]+>/g, " "),
+        attrs.title
+      );
+      const isRemote = Boolean(attrs.remote);
+      const countries: string[] = Array.isArray(attrs.countries) ? attrs.countries.filter(Boolean) : [];
+      const salaryRange =
+        attrs.min_salary && attrs.max_salary
+          ? `$${Number(attrs.min_salary).toLocaleString("en-US")} – $${Number(attrs.max_salary).toLocaleString("en-US")} / mo`
+          : attrs.min_salary
+            ? `From $${Number(attrs.min_salary).toLocaleString("en-US")} / mo`
+            : "Not listed";
+      results.push({
+        id: `getonboard-${item.id}`,
+        title: attrs.title,
+        company,
+        location: isRemote
+          ? `Remote (${countries.filter((c) => c.toLowerCase() !== "remote").join(", ") || "Worldwide"})`
+          : `${countries.join(", ") || "Latin America"} · Hybrid`,
+        cityKey: isRemote ? "remote" : "global",
+        jobUrl: item.links?.public_url || "https://www.getonbrd.com",
+        workMode: isRemote ? ("Remote" as const) : ("Hybrid" as const),
+        salaryRange,
+        experienceLevel: experienceLevelFromTitle(attrs.title),
+        coreSkills: skills.core,
+        extraSkills: skills.extra,
+        platformSources: ["remoteok"] as JobPlatformSource[],
+        postedAt: normalizePostedAt(attrs.published_at),
+        isLive: true,
+        whyRecommended: `Live verified programming opening from GetOnBoard LatAm tech board.`,
+        talkingPoints: [
+          `Detail your experience delivering production features with ${skills.core.slice(0, 2).join(" & ")}.`,
+          `Emphasize autonomous delivery and clear technical communication.`,
+        ],
+        sourceAts: "direct-portal" as const,
+      });
+    }
+    return results;
+  } catch {
+    return [];
+  }
+}
+
+// 11. Greenhouse Public Boards Scraper (Verified Company Boards, No Auth Required)
+const GREENHOUSE_BOARDS: { slug: string; name: string }[] = [
+  { slug: "figma", name: "Figma" },
+  { slug: "discord", name: "Discord" },
+  { slug: "coinbase", name: "Coinbase" },
+  { slug: "cloudflare", name: "Cloudflare" },
+  { slug: "datadog", name: "Datadog" },
+];
+
+async function fetchGreenhouseJobs(): Promise<ScrapedJob[]> {
+  const settled = await Promise.allSettled(
+    GREENHOUSE_BOARDS.map(async (board): Promise<ScrapedJob[]> => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), LIVE_FETCH_TIMEOUT_MS);
+      try {
+        const res = await fetch(`https://boards-api.greenhouse.io/v1/boards/${board.slug}/jobs`, {
+          headers: { "User-Agent": LIVE_USER_AGENT },
+          signal: controller.signal,
+        });
+        if (!res.ok) return [];
+        const data = await res.json();
+        if (!data || !Array.isArray(data.jobs)) return [];
+
+        return data.jobs
+          .filter((item: any) => DEV_ROLE_PATTERN.test(item.title || ""))
+          .slice(0, 8)
+          .map((item: any) => {
+            const skills = extractSkillsFromText(undefined, item.title);
+            const locName = item.location?.name || "Global";
+            const isRemote = /remote/i.test(locName);
+            return {
+              id: `greenhouse-${board.slug}-${item.id}`,
+              title: item.title,
+              company: item.company_name || board.name,
+              location: locName,
+              cityKey: isRemote ? "remote" : "global",
+              jobUrl: item.absolute_url || `https://boards.greenhouse.io/${board.slug}`,
+              workMode: isRemote ? ("Remote" as const) : ("Hybrid" as const),
+              salaryRange: "Not listed",
+              experienceLevel: experienceLevelFromTitle(item.title),
+              coreSkills: skills.core,
+              extraSkills: skills.extra,
+              platformSources: ["github"] as JobPlatformSource[],
+              postedAt: normalizePostedAt(item.first_published || item.updated_at),
+              isLive: true,
+              whyRecommended: `Live verified opening on the official ${board.name} Greenhouse board.`,
+              talkingPoints: [
+                `Align your experience with ${board.name}'s product scale using ${skills.core.slice(0, 2).join(" & ")}.`,
+                `Emphasize production reliability and cross-team collaboration.`,
+              ],
+              sourceAts: "greenhouse" as const,
+            };
+          });
+      } catch {
+        return [];
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    })
+  );
+
+  const combined: ScrapedJob[] = [];
+  for (const r of settled) {
+    if (r.status === "fulfilled") combined.push(...r.value);
+  }
+  return combined;
+}
+
+// 12. Ashby Public Board Scraper — Linear (No Auth Required)
+async function fetchAshbyLinearJobs(): Promise<ScrapedJob[]> {
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), LIVE_FETCH_TIMEOUT_MS);
+    const res = await fetch("https://api.ashbyhq.com/posting-api/job-board/linear", {
+      headers: { "User-Agent": LIVE_USER_AGENT },
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!data || !Array.isArray(data.jobs)) return [];
+
+    return data.jobs
+      .filter(
+        (item: any) =>
+          item.isListed !== false &&
+          ((item.team || "").toLowerCase() === "engineering" ||
+            /engineering/i.test(item.department || "") ||
+            DEV_ROLE_PATTERN.test(item.title || ""))
+      )
+      .slice(0, 10)
+      .map((item: any) => {
+        const skills = extractSkillsFromText(`${item.department || ""} ${item.team || ""}`, item.title);
+        const locName = item.location || "Remote";
+        const isRemote =
+          Boolean(item.isRemote) || (item.workplaceType || "").toLowerCase() === "remote" || /remote/i.test(locName);
+        return {
+          id: `ashby-linear-${item.id}`,
+          title: item.title,
+          company: "Linear",
+          location: locName,
+          cityKey: isRemote ? "remote" : "global",
+          jobUrl: item.jobUrl || item.applyUrl || "https://jobs.ashbyhq.com/linear",
+          workMode: isRemote ? ("Remote" as const) : ("Hybrid" as const),
+          salaryRange: "Not listed",
+          experienceLevel: experienceLevelFromTitle(item.title),
+          coreSkills: skills.core,
+          extraSkills: skills.extra,
+          platformSources: ["github"] as JobPlatformSource[],
+          postedAt: normalizePostedAt(item.publishedAt),
+          isLive: true,
+          whyRecommended: `Live verified opening on the official Linear Ashby board.`,
+          talkingPoints: [
+            `Align your craft with Linear's product quality bar using ${skills.core.slice(0, 2).join(" & ")}.`,
+            `Emphasize speed, polish, and end-to-end ownership.`,
+          ],
+          sourceAts: "ashby" as const,
+        };
+      });
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Aggregates all live remote APIs in parallel with fast timeouts
  */
@@ -1021,13 +1461,22 @@ async function fetchLiveRemoteAPIs(): Promise<ScrapedJob[]> {
     return cachedRemoteJobs;
   }
 
-  const [remotiveRes, remoteokRes, arbeitnowRes, jobicyRes, themuseRes, wwrRes] = await Promise.allSettled([
+  const [
+    remotiveRes, remoteokRes, arbeitnowRes, jobicyRes, themuseRes, wwrRes,
+    workingNomadsRes, himalayasRes, landingJobsRes, getOnBoardRes, greenhouseRes, ashbyRes,
+  ] = await Promise.allSettled([
     fetchRemotiveJobs(),
     fetchRemoteOKJobs(),
     fetchArbeitnowJobs(),
     fetchJobicyJobs(),
     fetchTheMuseJobs(),
     fetchWWRJobs(),
+    fetchWorkingNomadsJobs(),
+    fetchHimalayasJobs(),
+    fetchLandingJobs(),
+    fetchGetOnBoardJobs(),
+    fetchGreenhouseJobs(),
+    fetchAshbyLinearJobs(),
   ]);
 
   const combined: ScrapedJob[] = [];
@@ -1037,6 +1486,12 @@ async function fetchLiveRemoteAPIs(): Promise<ScrapedJob[]> {
   if (jobicyRes.status === "fulfilled") combined.push(...jobicyRes.value);
   if (themuseRes.status === "fulfilled") combined.push(...themuseRes.value);
   if (wwrRes.status === "fulfilled") combined.push(...wwrRes.value);
+  if (workingNomadsRes.status === "fulfilled") combined.push(...workingNomadsRes.value);
+  if (himalayasRes.status === "fulfilled") combined.push(...himalayasRes.value);
+  if (landingJobsRes.status === "fulfilled") combined.push(...landingJobsRes.value);
+  if (getOnBoardRes.status === "fulfilled") combined.push(...getOnBoardRes.value);
+  if (greenhouseRes.status === "fulfilled") combined.push(...greenhouseRes.value);
+  if (ashbyRes.status === "fulfilled") combined.push(...ashbyRes.value);
 
   // Deduplicate by title + company
   const seen = new Set<string>();

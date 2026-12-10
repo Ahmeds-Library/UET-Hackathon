@@ -127,3 +127,35 @@ The Job Radar now runs on genuinely live, honestly-labelled listings instead of 
 ### Verified
 - Live test run (Wah Cantt profile): **145 jobs returned, 106 of them live**, all 106 with a real `postedAt`; 92 live jobs show `Not listed` salary (the rest carry a salary published by the source). Zero duplicates after dedupe, output sorted by match % then freshness. A Sargodha test run confirms the two dynamic entries appear as `Search results — Sargodha` with `See listing` salary.
 - `npx tsc --noEmit`: 0 errors (same as before this round). `npx vite build`: passes.
+
+## Round 4: Job Radar unlock + whole-web easy UX
+
+### Job 1 — Job Radar works for guests (`client/src/pages/JobRadarPage.tsx`)
+
+Root cause: the live jobs query was gated with `enabled: isAuthenticated`, so anyone signed out (or without working local OAuth) only ever saw four fake sample jobs behind a "Sign in to Unlock 100+ Live Jobs" wall — even though `careerProfile.fetchLiveJobs` is a public procedure that already defaults location, skills and role for guests.
+
+- **Query ungated:** `fetchLiveJobs` now runs for everyone (same inputs, same 60s auto-refresh and stale time). Personalization still comes from the signed-in profile when present; the hero location falls back to the query's returned `userLocation`, then to Islamabad.
+- **`SAMPLE_LOCKED_JOBS` deleted entirely**, along with the blurred locked-preview panel, the "Sign in to Unlock" hero copy, and the locked results-summary text. Guests now see the exact same live list, cards, filters, pagination, save/apply (localStorage) and Live badges as signed-in users.
+- **Slim guest banner instead of a wall:** one dismissible line — "You are browsing live jobs as a guest. Sign in to personalize matches for your profile." — with a small Sign in button and a dismiss control persisted in localStorage (`careertwin_guest_banner_dismissed`).
+- **No dead ends for anyone:** while the first load is in flight the grid shows skeleton cards; if the live boards fail, an error panel with a "Try again" button replaces the old silent empty state.
+- The stale locked-preview test was rewritten to assert the new behaviour: guests see real listings (Capregsoft, "100 Opportunities") plus the personalize banner, and dismissing the banner removes it. All 6 JobRadarPage tests pass.
+
+### Job 2 — Whole-web easy UX pass
+
+Principles applied (UI/UX Pro Max, Emil, Taste, Impeccable Operate/Persuade): one shell, one H1 + one-line subtitle + one primary CTA per page, quiet secondary actions, visible labels, helpers where a field is confusing, errors next to the work, 44px targets, no dead ends. A new **Round 4 layer** at the end of `client/src/index.css` carries the shared patterns (Rounds 1–2 preserved): `.ct-page-head`, `.ct-guest-banner`, `.ct-more-options-toggle` / `.ct-more-options-panel`, `.ct-field-help`, underlined active nav links, 44px mobile drawer rows and toggle, and full-width submit buttons on small screens.
+
+- **InterviewPerformanceDashboard** — the page previously opened with banners and no title. It now starts with a proper page head: H1 "Your interview performance", a one-line subtitle, and a single primary CTA (Resume practice / Start practice). The "No live measurements yet" empty state gained its own "Start a stage" button so it is no longer a dead end. Loading skeleton and the rest of the dashboard are unchanged.
+- **PracticeSetup** — the three difficulty-tier previews no longer all start expanded: only Stages 1–3 are open by default, 4–7 and 8–10 sit behind their toggles. The tier cards are now keyboard-operable (`role="button"`, `tabIndex`, `aria-expanded`, Enter/Space), matching the collapsible context cards above them.
+- **CompanyPreparation** — Step 02 now leads with just the two required fields (company name, target role). Company website and role description moved behind a "More options: Company website and role description" disclosure (`aria-expanded`/`aria-controls`); the role description gained helper text explaining why it helps. The validation/source-error alert moved from below the action bar to directly above it, next to the form it describes. No functionality was removed — the analysis payload is unchanged.
+- **AuthPage** — the show/hide password button is keyboard-focusable again (it was `tabIndex={-1}`), and signup shows a short password helper ("Use 6 or more characters…") under the field instead of only a corner hint. Labels were already visible and stay as they are.
+- **AccountDetails** — already the model page (visible labels on every field, loading and error states with retry, autosave status). Round 4 only adds the shared mobile rule: the Save submit is full-width on small screens via the Round 4 layer.
+- **Home** — already follows the pattern (one H1, one primary CTA per screen, inline validation under each intake field); no changes were needed beyond the shared layer.
+- **Navigation (`AccountNavigation`)** — labels and `aria-current` were already in place; the Round 4 layer makes the current page unmistakable (underlined active link) and guarantees 44px targets in the mobile drawer and on the menu toggle.
+
+### Round-4 verification
+
+- `npx tsc --noEmit` — 0 errors (same as the pre-round baseline; no new errors in any edited file).
+- `npx vite build` — passes (only the pre-existing >500 kB chunk-size warning).
+- Grep: `SAMPLE_LOCKED_JOBS` — zero matches anywhere in `client/src`, `server`, or `shared`; no "Sign in to Unlock" / locked-preview strings remain in `JobRadarPage.tsx`.
+- Tests: JobRadarPage (6), CompanyPreparation (8), InterviewPerformanceDashboard (9), AccountDetails (26), AccountNavigation (9) and Home practice-leave suites all pass — 60/60 in the affected files. Two tests were updated for intended behaviour changes (guest radar, disclosure) and one SSR contract assertion is satisfied by the capitalized toggle label.
+- Untouched: server logic, routes/URLs, auth logic, Supabase/tRPC calls and payloads, copy meaning, and the ember/slate brand identity.

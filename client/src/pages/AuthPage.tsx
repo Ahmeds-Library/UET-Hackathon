@@ -330,12 +330,17 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
                   onClick={() => setShowPassword(!showPassword)}
                   className="ct-auth-password-toggle"
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  tabIndex={-1}
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
             </div>
+
+            {isSignup && (
+              <p className="ct-field-help" style={{ marginTop: -6 }}>
+                Use 6 or more characters. This is the password you will sign in with on any device.
+              </p>
+            )}
 
             {infoMessage && (
               <div className="ct-auth-info-alert" role="status">

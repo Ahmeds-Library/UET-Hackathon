@@ -432,6 +432,7 @@ export default function CompanyPreparation({ onContinue, onActiveWorkChange }: C
   const [result, setResult] = useState<AnalysisResult | null>(persisted?.result ?? null);
   const [profileCategoryIds, setProfileCategoryIds] = useState<PracticeProfileCategoryId[]>([]);
   const [contextSelectionInitialized, setContextSelectionInitialized] = useState(false);
+  const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
 
   const totalBytes = useMemo(() => files.reduce((sum, item) => sum + item.file.size, 0), [files]);
   const hasSource = Boolean(companyWebsite.trim() || jobDescription.trim() || notes.trim() || links.length || files.length);
@@ -633,6 +634,18 @@ export default function CompanyPreparation({ onContinue, onActiveWorkChange }: C
                     <input id="target-role" value={targetRole} onChange={(e) => setTargetRole(e.target.value)} placeholder="e.g. Senior Software Engineer" />
                   </label>
                 </div>
+                <button
+                  type="button"
+                  className="ct-more-options-toggle"
+                  aria-expanded={moreOptionsOpen}
+                  aria-controls="company-more-options"
+                  onClick={() => setMoreOptionsOpen((open) => !open)}
+                >
+                  <span>More options: Company website and role description</span>
+                  <ChevronDown size={15} className={moreOptionsOpen ? "is-open" : ""} aria-hidden="true" />
+                </button>
+                {moreOptionsOpen && (
+                  <div id="company-more-options" className="ct-more-options-panel">
                 <label className="ct-company-field" htmlFor="company-website">
                   <span>Company website <em>Public domain or URL</em></span>
                   <input id="company-website" type="text" inputMode="url" autoComplete="url" value={companyWebsite}
@@ -650,7 +663,10 @@ export default function CompanyPreparation({ onContinue, onActiveWorkChange }: C
                   <span>Role description <em>Optional</em></span>
                   <textarea id="job-description" value={jobDescription} onChange={(e) => setJobDescription(e.target.value)}
                     placeholder="Paste responsibilities, requirements, or the job post text…" />
+                  <small className="ct-field-help">Paste the job post if you have it. It makes the brief and your practice questions more specific.</small>
                 </label>
+                  </div>
+                )}
               </article>
 
               {/* Step 03 — Evidence */}
@@ -754,32 +770,6 @@ export default function CompanyPreparation({ onContinue, onActiveWorkChange }: C
         </div>
       )}
 
-      {/* Actions */}
-      <div className="ct-company-actions">
-        {result ? (
-          <>
-            <button className="ct-button ct-button--secondary" type="button" onClick={() => setResult(null)}>
-              <ArrowLeft size={16} /> Edit sources
-            </button>
-            <button className="ct-button ct-button--secondary" type="button" onClick={submit} disabled={analysis.isPending}>
-              <RefreshCw size={16} className={analysis.isPending ? "ct-spin" : ""} /> Re-run analysis
-            </button>
-            <button className="ct-button" type="button" onClick={onContinue}>
-              Continue to tailored questions <ArrowRight size={16} />
-            </button>
-          </>
-        ) : (
-          <>
-            <button className="ct-button ct-button--secondary" type="button" onClick={reset}>Clear workspace</button>
-            <button className="ct-button ct-button--wide" type="button" onClick={submit} disabled={analysis.isPending}>
-              {analysis.isPending
-                ? <><LoaderCircle size={16} className="ct-spin" /> Reading selected sources…</>
-                : <>Analyze company &amp; role <ArrowRight size={16} /></>}
-            </button>
-          </>
-        )}
-      </div>
-
       {(validation || sourceError) && (
         <div className="ct-stage-transition my-3 w-full" role="alert">
           <article
@@ -850,6 +840,33 @@ export default function CompanyPreparation({ onContinue, onActiveWorkChange }: C
           </article>
         </div>
       )}
+
+      {/* Actions */}
+      <div className="ct-company-actions">
+        {result ? (
+          <>
+            <button className="ct-button ct-button--secondary" type="button" onClick={() => setResult(null)}>
+              <ArrowLeft size={16} /> Edit sources
+            </button>
+            <button className="ct-button ct-button--secondary" type="button" onClick={submit} disabled={analysis.isPending}>
+              <RefreshCw size={16} className={analysis.isPending ? "ct-spin" : ""} /> Re-run analysis
+            </button>
+            <button className="ct-button" type="button" onClick={onContinue}>
+              Continue to tailored questions <ArrowRight size={16} />
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="ct-button ct-button--secondary" type="button" onClick={reset}>Clear workspace</button>
+            <button className="ct-button ct-button--wide" type="button" onClick={submit} disabled={analysis.isPending}>
+              {analysis.isPending
+                ? <><LoaderCircle size={16} className="ct-spin" /> Reading selected sources…</>
+                : <>Analyze company &amp; role <ArrowRight size={16} /></>}
+            </button>
+          </>
+        )}
+      </div>
+
       {analysis.isPending && (
         <BeautifulAnalysisLoader
           companyName={companyName}

@@ -211,6 +211,30 @@ export default function InterviewPerformanceDashboard() {
         ) : (
           <>
 
+            {/* ─── Page head: one title, one line, one primary action ─── */}
+            <header className="ct-page-head">
+              <div>
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                  Your interview performance
+                </h1>
+                <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                  Scores measured from your live practice stages — and the one next step that matters.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  activeSession
+                    ? handleResumeSession(activeSession)
+                    : setLocation("/?screen=company-prep")
+                }
+                className="ct-button ct-button--primary ct-page-head-cta"
+              >
+                <Play size={15} aria-hidden="true" />
+                <span>{activeSession ? "Resume practice" : "Start practice"}</span>
+              </button>
+            </header>
+
             {/* ─── Active Blueprint & Generated Sessions Navigator ─────────── */}
             {analyticsQuery.data?.allSessions && analyticsQuery.data.allSessions.length > 0 ? (
               <div className="rounded-2xl bg-gradient-to-r from-orange-500/10 via-amber-500/5 to-transparent border border-orange-500/20 p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
@@ -313,6 +337,18 @@ export default function InterviewPerformanceDashboard() {
                   Every metric on this dashboard fills in with real values measured during your live interview
                   stages (camera &amp; voice analysis). Complete a stage to see your original performance data here.
                 </p>
+                <button
+                  type="button"
+                  className="ct-button ct-button--secondary shrink-0"
+                  onClick={() =>
+                    activeSession
+                      ? handleResumeSession(activeSession)
+                      : setLocation("/?screen=company-prep")
+                  }
+                >
+                  <Play size={13} aria-hidden="true" />
+                  <span>Start a stage</span>
+                </button>
               </div>
             )}
 

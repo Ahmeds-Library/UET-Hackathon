@@ -21676,3 +21676,129 @@ a:hover [data-slot="card"] img,
   .ct-text-action:active { transform: none; }
   .ref-link { transition: none; }
 }
+
+/* ==========================================================================
+   CareerTwin — Round 4 layer: Job Radar unlock + whole-web easy UX
+   Sources: UI/UX Pro Max (one shell, one primary action, visible labels,
+   44px targets), Emil (quiet secondary actions, press states), Taste
+   (equal edges, no dead ends), Impeccable Operate/Persuade (scan first,
+   one clear next step). Appended last; Rounds 1–2 are preserved above.
+   ========================================================================== */
+
+/* --- One page head pattern: H1 + one-line subtitle + one primary CTA ----- */
+.ct-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.ct-page-head p { max-width: 65ch; }
+.ct-page-head-cta { min-height: 44px; white-space: nowrap; }
+@media (max-width: 640px) {
+  .ct-page-head-cta { width: 100%; justify-content: center; }
+}
+
+/* --- Guest banner (Job Radar): slim, one line, dismissible --------------- */
+.ct-guest-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--ct-card-radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.8125rem;
+}
+.ct-guest-banner p {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  color: var(--text-muted);
+}
+.ct-guest-banner p strong { color: var(--text); }
+.ct-guest-banner-actions { display: flex; align-items: center; gap: 0.5rem; }
+.ct-guest-banner-actions .ct-button { min-height: 36px; padding-inline: 0.9rem; }
+.ct-guest-banner-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 0.625rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--ct-motion-fast), background-color var(--ct-motion-fast);
+}
+.ct-guest-banner-dismiss:hover { color: var(--text); background: var(--surface-raised); }
+
+/* --- "More options" disclosure (Company Preparation, reusable) ----------- */
+.ct-more-options-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.55rem 0.8rem;
+  border: 1px dashed var(--border);
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--ct-motion-fast), border-color var(--ct-motion-fast);
+}
+.ct-more-options-toggle:hover { color: var(--text); border-color: var(--accent); }
+.ct-more-options-toggle svg { transition: transform var(--ct-motion); flex-shrink: 0; }
+.ct-more-options-toggle svg.is-open { transform: rotate(180deg); }
+.ct-more-options-panel { display: grid; gap: 0.9rem; padding-top: 0.9rem; }
+
+/* --- Form help + errors: quiet helper, error sits with its field --------- */
+.ct-field-help {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.ct-validation { display: block; margin-top: 0.4rem; }
+
+/* --- Navigation: unmistakable current page, 44px mobile targets ---------- */
+.ref-topnav__link.is-active,
+.ref-topnav__cta.is-active,
+.ref-topnav__account.is-active {
+  text-decoration: underline;
+  text-underline-offset: 6px;
+  text-decoration-thickness: 2px;
+}
+.ref-mobile-drawer .ref-topnav__link,
+.ref-mobile-drawer .ref-topnav__login,
+.ref-mobile-drawer .ref-topnav__cta,
+.ref-mobile-drawer .ref-topnav__signout {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.ref-topnav__mobile-toggle { min-width: 44px; min-height: 44px; }
+
+/* --- Forms on small screens: the one submit action is full-width --------- */
+@media (max-width: 640px) {
+  .ct-auth-provider,
+  .ct-account-save-actions button[type="submit"] { width: 100%; justify-content: center; }
+  .ct-account-save-actions { flex-wrap: wrap; }
+}
+
+/* --- Reduced motion: disclosures and banner appear without travel -------- */
+@media (prefers-reduced-motion: reduce) {
+  .ct-more-options-toggle svg,
+  .ct-guest-banner-dismiss { transition: none; }
+}

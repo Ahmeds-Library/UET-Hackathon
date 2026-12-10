@@ -165,7 +165,7 @@ describe("JobRadarPage", () => {
     expect(screen.getByText(/Block G: Legitimacy & Verification Check/i)).toBeDefined();
   });
 
-  it("renders locked preview banner when user is not authenticated", () => {
+  it("renders the real live jobs list with a personalize banner when user is not authenticated", () => {
     mockAuth = {
       user: null,
       loading: false,
@@ -175,11 +175,18 @@ describe("JobRadarPage", () => {
 
     render(<JobRadarPage />);
 
-    expect(screen.getByTestId("locked-job-radar-preview")).toBeDefined();
-    expect(screen.getByText(/Sign in to view live opportunities/i)).toBeDefined();
-    expect(screen.getByRole("button", { name: /Sign In to Access/i })).toBeDefined();
-    expect(screen.getByRole("button", { name: /Create Free Account/i })).toBeDefined();
-    expect(screen.getByText(/Locked Preview/i)).toBeDefined();
+    // Guests see the same real listings as signed-in users — no locked preview.
+    expect(screen.queryByTestId("locked-job-radar-preview")).toBeNull();
+    expect(screen.getByText(/Capregsoft/i)).toBeDefined();
+    expect(screen.getByText(/100 Opportunities/i)).toBeDefined();
+
+    // A slim, dismissible sign-in banner replaces the locked view.
+    expect(screen.getByTestId("job-radar-personalize-banner")).toBeDefined();
+    expect(screen.getByText(/Sign in to personalize matches for your profile/i)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /dismiss sign-in banner/i }));
+    expect(screen.queryByTestId("job-radar-personalize-banner")).toBeNull();
+
     expect(screen.queryByText(/No matching live roles found/i)).toBeNull();
   });
+
 });

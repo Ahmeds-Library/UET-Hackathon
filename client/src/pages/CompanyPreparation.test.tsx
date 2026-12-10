@@ -138,6 +138,7 @@ describe("CompanyPreparation workspace", () => {
 
     fireEvent.change(screen.getByLabelText(/Company name/i), { target: { value: "Example Co" } });
     fireEvent.change(screen.getByLabelText(/Target role/i), { target: { value: "Frontend Engineer" } });
+    fireEvent.click(screen.getByRole("button", { name: /More options: company website and role description/i }));
     fireEvent.change(screen.getByLabelText(/Role description/i), { target: { value: "Build accessible product interfaces." } });
     fireEvent.click(screen.getByRole("button", { name: /Analyze company & role/i }));
 

@@ -59,8 +59,8 @@ export default function PracticeSetup({
   // Direct per-card toggle states for the 3 progression tiers
   const [expandedTiers, setExpandedTiers] = useState<Record<number, boolean>>({
     1: true,
-    2: true,
-    3: true,
+    2: false,
+    3: false,
   });
 
   const toggleTier = (tierNum: number) => {
@@ -385,7 +385,12 @@ export default function PracticeSetup({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {/* Tier 1: Stages 1-3 */}
                   <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={expandedTiers[1]}
+                    aria-label="Toggle Stages 1 to 3 preview"
                     onClick={() => toggleTier(1)}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleTier(1); } }}
                     className="p-3.5 rounded-2xl transition-all cursor-pointer flex flex-col gap-2"
                     style={{
                       background: expandedTiers[1]
@@ -440,7 +445,12 @@ export default function PracticeSetup({
 
                   {/* Tier 2: Stages 4-7 */}
                   <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={expandedTiers[2]}
+                    aria-label="Toggle Stages 4 to 7 preview"
                     onClick={() => toggleTier(2)}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleTier(2); } }}
                     className="p-3.5 rounded-2xl transition-all cursor-pointer flex flex-col gap-2"
                     style={{
                       background: expandedTiers[2]
@@ -495,7 +505,12 @@ export default function PracticeSetup({
 
                   {/* Tier 3: Stages 8-10 */}
                   <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={expandedTiers[3]}
+                    aria-label="Toggle Stages 8 to 10 preview"
                     onClick={() => toggleTier(3)}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleTier(3); } }}
                     className="p-3.5 rounded-2xl transition-all cursor-pointer flex flex-col gap-2"
                     style={{
                       background: expandedTiers[3]
