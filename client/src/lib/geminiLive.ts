@@ -468,6 +468,15 @@ export class GeminiLiveSession {
     return this.noiseTracker.isSpeech();
   }
 
+  /**
+   * True when Gemini Live is currently generating or speaking a response turn.
+   * Used by the UI to avoid sending duplicate [SYSTEM] prompts when native
+   * voice turn-taking has already started an AI response.
+   */
+  isAiResponding(): boolean {
+    return this.isAiTurnActive || this.aiSpeaking || !this.turnCompleteReceived;
+  }
+
   private buildDirectGoogleSetup(config: GeminiLiveStartConfig) {
     const role = config.role || "Software Engineer";
     const company = config.company || "Target Company";
@@ -1045,6 +1054,7 @@ Conversational Rules:
     }
 
     if (serverContent.turnComplete) {
+      this.isAiTurnActive = false;
       this.turnCompleteReceived = true;
       if (this.userTurnText) this.onUserTranscript(this.userTurnText, true);
       if (this.aiTurnText) this.onAiTranscript(this.aiTurnText, true);

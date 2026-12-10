@@ -2294,6 +2294,7 @@ export default function LiveInterview() {
     userAnswerRef.current = "";
     setLiveCandidateCaption("");
     liveCandidateCaptionRef.current = "";
+    liveSessionRef.current?.clearUserTurnText();
     // The recorded answer's recognition transcript starts fresh next turn.
     recognitionFinalRef.current = "";
     if (recognitionSilenceTimerRef.current) {
@@ -2442,7 +2443,8 @@ export default function LiveInterview() {
       isSubmittingAnswerRef.current ||
       isFinishingRef.current ||
       isPausedRef.current ||
-      isAiSpeakingRef.current
+      isAiSpeakingRef.current ||
+      liveSessionRef.current?.isAiResponding()
     ) {
       return;
     }
@@ -2661,18 +2663,21 @@ export default function LiveInterview() {
           }
         }
       } else {
-        // AI finished speaking a question / reaction -> candidate can now answer
-        userSpokeSinceLastQuestionRef.current = false;
+        // AI finished speaking a question / reaction -> candidate can now answer.
+        // If the candidate barged in while AI was speaking, preserve their active speech & caption!
         lastAiFinishedSpeakingTimeRef.current = Date.now();
         userSilencePromptSentRef.current = false;
 
-        // Clear out any old transcript or bleed so question starts completely clean
-        setLiveCandidateCaption("");
-        liveCandidateCaptionRef.current = "";
-        userAnswerRef.current = "";
-        session.clearUserTurnText();
-        clearAutoAdvanceTimer();
-        metricsEngineRef.current?.resetTurnTranscript();
+        if (!isUserSpeakingRef.current) {
+          userSpokeSinceLastQuestionRef.current = false;
+          // Clear out any old transcript or bleed so question starts completely clean
+          setLiveCandidateCaption("");
+          liveCandidateCaptionRef.current = "";
+          userAnswerRef.current = "";
+          session.clearUserTurnText();
+          clearAutoAdvanceTimer();
+          metricsEngineRef.current?.resetTurnTranscript();
+        }
 
         // If in icebreaker phase and candidate already spoke, advance turn count and transition to technical
         if (interviewPhaseRef.current === "icebreaker" && icebreakerTurnsRef.current >= 1) {
