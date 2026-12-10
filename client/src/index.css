@@ -21773,12 +21773,35 @@ a:hover [data-slot="card"] img,
 .ct-validation { display: block; margin-top: 0.4rem; }
 
 /* --- Navigation: unmistakable current page, 44px mobile targets ---------- */
+/* Single active indicator only: the accent bar under the active link
+   (defined by .ref-topnav__link.is-active::after). No text underline,
+   it doubled up with the bar and looked like two lines. */
 .ref-topnav__link.is-active,
 .ref-topnav__cta.is-active,
 .ref-topnav__account.is-active {
-  text-decoration: underline;
-  text-underline-offset: 6px;
-  text-decoration-thickness: 2px;
+  text-decoration: none;
+}
+.ref-topnav__link::after {
+  content: "";
+  position: absolute;
+  bottom: -2px;
+  left: 4px;
+  right: 4px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--ref-accent, #ff5a36);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms ease-out;
+  opacity: 0;
+}
+.ref-topnav__link:hover::after {
+  transform: scaleX(1);
+  opacity: 0.45;
+}
+.ref-topnav__link.is-active::after {
+  transform: scaleX(1);
+  opacity: 1;
 }
 .ref-mobile-drawer .ref-topnav__link,
 .ref-mobile-drawer .ref-topnav__login,
