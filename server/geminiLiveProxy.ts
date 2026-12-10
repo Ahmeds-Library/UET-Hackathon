@@ -120,6 +120,17 @@ Conversational Rules:
               // Live captions for both sides — surfaced in the interview UI
               inputAudioTranscription: {},
               outputAudioTranscription: {},
+              // Tuned native VAD: captures first syllable cleanly and waits ~1.1s of silence
+              // so natural thinking pauses don't cut off the candidate mid-sentence.
+              realtimeInputConfig: {
+                automaticActivityDetection: {
+                  disabled: false,
+                  startOfSpeechSensitivity: "START_SENSITIVITY_HIGH",
+                  endOfSpeechSensitivity: "END_SENSITIVITY_LOW",
+                  prefixPaddingMs: 300,
+                  silenceDurationMs: 1100,
+                },
+              },
               systemInstruction: {
                 parts: [
                   {

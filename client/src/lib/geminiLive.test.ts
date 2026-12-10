@@ -185,4 +185,63 @@ describe("AdaptiveNoiseFloorTracker (Dynamic Ambient Noise Auto-Adjustment)", ()
   });
 });
 
+describe("GeminiLiveSession Turn State & VAD Config", () => {
+  it("tracks isAiResponding across modelTurn, turnComplete, and interrupted events", async () => {
+    const { GeminiLiveSession } = await import("./geminiLive");
+    const session = new GeminiLiveSession();
+
+    expect(session.isAiResponding()).toBe(false);
+
+    // Simulate incoming modelTurn from Gemini Live
+    (session as any).handleServerMessage(
+      JSON.stringify({
+        serverContent: {
+          modelTurn: { parts: [{ text: "Sahi, Redis caching kaise kaam karti hai?" }] },
+        },
+      })
+    );
+    expect(session.isAiResponding()).toBe(true);
+
+    // Simulate turnComplete from Gemini Live
+    (session as any).handleServerMessage(
+      JSON.stringify({
+        serverContent: {
+          turnComplete: true,
+        },
+      })
+    );
+    expect(session.isAiResponding()).toBe(false);
+
+    // Simulate sendText followed by barge-in interruption
+    session.sendText("[SYSTEM] Ask follow-up");
+    expect(session.isAiResponding()).toBe(true);
+
+    (session as any).handleServerMessage(
+      JSON.stringify({
+        serverContent: {
+          interrupted: true,
+        },
+      })
+    );
+    expect(session.isAiResponding()).toBe(false);
+  });
+
+  it("includes tuned automaticActivityDetection in direct Google setup", async () => {
+    const { GeminiLiveSession } = await import("./geminiLive");
+    const session = new GeminiLiveSession();
+    const setup = (session as any).buildDirectGoogleSetup({
+      role: "Backend Engineer",
+      company: "Systems Ltd",
+      language: "ur-Roman",
+    });
+
+    const vad = setup.setup.realtimeInputConfig?.automaticActivityDetection;
+    expect(vad).toBeDefined();
+    expect(vad.disabled).toBe(false);
+    expect(vad.silenceDurationMs).toBeGreaterThanOrEqual(900);
+    expect(vad.prefixPaddingMs).toBeGreaterThanOrEqual(200);
+  });
+});
+
+
 

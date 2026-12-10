@@ -321,6 +321,18 @@ describe("Question Intelligence & ML Answer Classification Engine", () => {
         expect(evalResult.shouldAutoAdvance).toBe(false);
       }
     });
+
+    it("recognizes concise 3-4 word technical answers with domain concepts instead of treating them as fragments", () => {
+      const q = analyzeQuestion(
+        "Which caching or database layer would you use to reduce API latency?",
+        "System Design & Caching",
+        "Backend Engineer"
+      );
+      const evalResult = classifyCandidateUtterance("Redis caching with TTL", q);
+      expect(evalResult.intent).toBe("TECHNICAL_ANSWER");
+      expect(evalResult.isSubstantiveAnswer).toBe(true);
+      expect(evalResult.shouldAutoAdvance).toBe(true);
+    });
   });
 });
 

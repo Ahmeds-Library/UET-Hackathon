@@ -630,7 +630,7 @@ export function classifyCandidateUtterance(
     }
   }
 
-  // 7. Check for Isolated Fragments (fewer than 5 words cannot constitute a complete technical answer)
+  // 7. Check for Isolated Fragments (fewer than 3 words, or fewer than 5 words without strong technical concepts)
   const candidateConcepts = new Set(
     words.filter((w) => w.length > 2 && !STOPWORDS.has(w) && !casualTokens.has(w))
   );
@@ -638,7 +638,7 @@ export function classifyCandidateUtterance(
   const matchedDomainConcepts = Array.from(candidateConcepts).filter((c) => COMMON_TECHNICAL_KEYWORDS.has(c));
   const totalRelevantConcepts = matchedList.length + matchedDomainConcepts.length;
 
-  if (words.length < 5) {
+  if (words.length < 3 || (words.length < 5 && totalRelevantConcepts < 2)) {
     return {
       intent: "INCOMPLETE_FRAGMENT",
       confidence: 0.9,
@@ -754,10 +754,10 @@ export function classifyCandidateUtterance(
     systemDirective = `[SYSTEM] Candidate gave a WEAK or incomplete technical answer (Relevance: ${relevanceScore}%, Depth: ${depthScore}%). Support and coach: gently break down the concept into first principles, provide an encouraging hint, and re-frame the question from an easier angle so they can learn.`;
   }
 
-  // Multi-dimensional gate: Candidate must speak at least 6 words,
+  // Multi-dimensional gate: Candidate must speak at least 6 words (or 3+ words with >= 2 relevant concepts),
   // have >= 2 substantive concepts, achieve >= 40% relevance and composite score >= 38.
   const isSubstantiveAnswer =
-    words.length >= 6 &&
+    (words.length >= 6 || (words.length >= 3 && totalRelevantConcepts >= 2)) &&
     candidateConcepts.size >= 2 &&
     totalRelevantConcepts >= 1 &&
     relevanceScore >= 40 &&

@@ -1201,6 +1201,7 @@ export default function LiveInterview() {
   const isSubmittingAnswerRef = useRef(false);
   const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const userSpokeSinceLastQuestionRef = useRef(false);
+  const lastRecordedAnswerTurnRef = useRef<{ index: number; recordedAt: number; text: string } | null>(null);
   const postureIssueStartRef = useRef<number | null>(null);
   const eyeIssueStartRef = useRef<number | null>(null);
   const lastSpokenInterventionTimeRef = useRef<number>(0);
@@ -2320,13 +2321,15 @@ export default function LiveInterview() {
   ]);
 
   // ─── Automated Voice Answer Completion Detector ─────────────────────────
-  // Evaluates candidate speech pause and transcript content, auto-advancing the loop.
+  // Evaluates candidate speech pause and transcript content, auto-advancing the loop
+  // only if Gemini Live has not already started its natural voice response.
   const checkAndTriggerAutoAdvance = useCallback((triggerSource: "silence" | "turn_complete") => {
     if (
       isSubmittingAnswerRef.current ||
       isFinishingRef.current ||
       isPausedRef.current ||
-      isAiSpeakingRef.current
+      isAiSpeakingRef.current ||
+      liveSessionRef.current?.isAiResponding()
     ) {
       return;
     }
@@ -2517,7 +2520,10 @@ export default function LiveInterview() {
               setActiveAnswerEvaluation(evalResult);
               activeAnswerEvaluationRef.current = evalResult;
 
-              if (evalResult.isSubstantiveAnswer && evalResult.shouldAutoAdvance && evalResult.relevanceScore >= 25) {
+              if (
+                (evalResult.isSubstantiveAnswer && evalResult.shouldAutoAdvance && evalResult.relevanceScore >= 25) ||
+                evalResult.intent === "ADMISSION_DONT_KNOW"
+              ) {
                 const answerToRecord = ensureRomanScript(candidateText);
                 const updatedAnswers = [...recordedAnswersRef.current, answerToRecord];
                 recordedAnswersRef.current = updatedAnswers;
@@ -2531,10 +2537,18 @@ export default function LiveInterview() {
                 askedQuestionsRef.current = updatedQuestions;
                 setAskedQuestions(updatedQuestions);
 
+                lastRecordedAnswerTurnRef.current = {
+                  index: updatedAnswers.length - 1,
+                  recordedAt: Date.now(),
+                  text: answerToRecord,
+                };
+
                 syncLiveProgressToDb(updatedQuestions, updatedAnswers);
                 userSpokeSinceLastQuestionRef.current = false;
 
                 const answeredCount = updatedAnswers.length;
+                toast.success(`✓ Answer recorded (Q${answeredCount})`, { duration: 2500 });
+
                 if (answeredCount >= stageTarget && !wrapUpFiredRef.current) {
                   setInterviewPhase("wrapup");
                   interviewPhaseRef.current = "wrapup";
@@ -2603,6 +2617,33 @@ export default function LiveInterview() {
         return;
       }
 
+      // If trailing inputTranscription words from the just-recorded turn arrive right as AI starts speaking,
+      // update that recorded answer cleanly instead of treating them as a brand-new turn.
+      const justRecorded = lastRecordedAnswerTurnRef.current;
+      if (
+        isAiSpeakingRef.current &&
+        justRecorded &&
+        Date.now() - justRecorded.recordedAt < 1500
+      ) {
+        const updatedText = ensureRomanScript(normalized);
+        if (updatedText.length > justRecorded.text.length) {
+          const nextAnswers = [...recordedAnswersRef.current];
+          if (nextAnswers[justRecorded.index] !== undefined) {
+            nextAnswers[justRecorded.index] = updatedText;
+            recordedAnswersRef.current = nextAnswers;
+            setRecordedAnswers(nextAnswers);
+            lastRecordedAnswerTurnRef.current = { ...justRecorded, text: updatedText };
+            syncLiveProgressToDb(askedQuestionsRef.current, nextAnswers);
+          }
+        }
+        return;
+      }
+
+      if (!isAiSpeakingRef.current) {
+        lastRecordedAnswerTurnRef.current = null;
+        clearAutoAdvanceTimer();
+      }
+
       // ── Fast path: update caption and refs immediately (zero processing cost) ──
       setLiveCandidateCaption(normalized);
       liveCandidateCaptionRef.current = normalized;
@@ -2668,15 +2709,10 @@ export default function LiveInterview() {
       setCurrentAiSpeech(cleaned);
     };
     session.onTurnComplete = () => {
-      // Supporting signal from Gemini Live: when server marks turnComplete, verify with ML intelligence and auto-advance
-      if (
-        !isAiSpeakingRef.current &&
-        !isPausedRef.current &&
-        !isFinishingRef.current &&
-        userSpokeSinceLastQuestionRef.current
-      ) {
-        checkAndTriggerAutoAdvance("turn_complete");
-      }
+      // Gemini Live serverContent.turnComplete marks the end of the AI's response turn.
+      // Do not trigger auto-advance here — answer detection is driven by onAiSpeaking(true)
+      // for native voice responses and by the silence timer fallback when Gemini hasn't responded.
+      lastRecordedAnswerTurnRef.current = null;
     };
     session.onError = (message) => {
       // Surface the failure to the candidate with Reconnect / text-mode
