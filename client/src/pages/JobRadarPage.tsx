@@ -113,6 +113,22 @@ const SAMPLE_LOCKED_JOBS = [
   },
 ];
 
+function formatPostedAgo(postedAt?: string | null): string | null {
+  if (!postedAt) return null;
+  const then = new Date(postedAt).getTime();
+  if (Number.isNaN(then)) return null;
+  const diffMs = Date.now() - then;
+  if (diffMs < 0) return "Just now";
+  const minutes = Math.floor(diffMs / 60000);
+  if (minutes < 60) return minutes <= 1 ? "Just now" : `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  const months = Math.floor(days / 30);
+  return `${months}mo ago`;
+}
+
 export default function JobRadarPage() {
   const [, setLocation] = useLocation();
   const { user, loading: authLoading, isAuthenticated, logout } = useAuth();
@@ -198,7 +214,7 @@ export default function JobRadarPage() {
       workMode: activeModeFilter,
       platform: activePlatformFilter,
     },
-    { enabled: isAuthenticated, staleTime: 60 * 1000 }
+    { enabled: isAuthenticated, staleTime: 60 * 1000, refetchInterval: 60_000, refetchOnWindowFocus: true }
   );
 
   const userLocation = profileQuery.data?.location || "Lahore, Pakistan";
@@ -384,6 +400,18 @@ export default function JobRadarPage() {
             {isAuthenticated ? `Targeting ${targetRole}` : "Sign in to Unlock 100+ Live Jobs"}
           </small>
           <em><Sparkles size={13} /> 5 Connectors Active</em>
+          {isAuthenticated && (
+            <span className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-500 mt-1">
+              <span className="relative flex size-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full size-2 bg-emerald-500" />
+              </span>
+              Live
+              {liveJobsQuery.dataUpdatedAt
+                ? ` · Synced ${formatPostedAgo(new Date(liveJobsQuery.dataUpdatedAt).toISOString()) ?? ""}`
+                : ""}
+            </span>
+          )}
           <div className="ct-account-photo-actions mt-2">
             {isAuthenticated ? (
               <button
@@ -925,6 +953,24 @@ export default function JobRadarPage() {
                       <span className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-muted)] flex items-center gap-1">
                         <BriefcaseBusiness size={11} /> {job.experienceLevel}
                       </span>
+                      {job.isLive ? (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 flex items-center gap-1.5">
+                          <span className="relative flex size-1.5">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                            <span className="relative inline-flex rounded-full size-1.5 bg-emerald-500" />
+                          </span>
+                          Live
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-muted)] flex items-center gap-1">
+                          Career page
+                        </span>
+                      )}
+                      {formatPostedAgo(job.postedAt) && (
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-muted)] flex items-center gap-1">
+                          {formatPostedAgo(job.postedAt)}
+                        </span>
+                      )}
                     </div>
 
                     {/* ─── Prominent Skills Matching ─── */}

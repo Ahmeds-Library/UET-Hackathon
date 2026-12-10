@@ -30,6 +30,8 @@ export type ScrapedJob = {
   coreSkills: string[];
   extraSkills: string[];
   platformSources: JobPlatformSource[];
+  postedAt: string | null;
+  isLive: boolean;
   whyRecommended: string;
   talkingPoints: string[];
   sourceAts: "greenhouse" | "lever" | "ashby" | "remotive" | "direct-portal";
@@ -622,6 +624,35 @@ let cachedRemoteJobs: ScrapedJob[] = [];
 let lastRemoteFetchTime = 0;
 const REMOTE_CACHE_TTL = 3 * 60 * 1000; // 3 minutes for fresh real-time listings
 
+const LIVE_FETCH_TIMEOUT_MS = 6000;
+const LIVE_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 CareerTwinAI/1.0";
+
+/**
+ * Normalizes a source-specific date value (ISO string, epoch seconds, or epoch ms)
+ * into an ISO string, or null when the source gives no usable date.
+ */
+function normalizePostedAt(input: unknown): string | null {
+  if (input === null || input === undefined || input === "") return null;
+  let date: Date;
+  if (typeof input === "number") {
+    date = new Date(input < 1e12 ? input * 1000 : input);
+  } else if (typeof input === "string" && /^\d+$/.test(input.trim())) {
+    const n = Number(input.trim());
+    date = new Date(n < 1e12 ? n * 1000 : n);
+  } else {
+    date = new Date(String(input));
+  }
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** Normalized dedupe key for a job (title + company). */
+function jobDedupeKey(job: ScrapedJob): string {
+  const norm = (v: string) =>
+    v.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  return `${norm(job.title)}::${norm(job.company)}`;
+}
+
 /**
  * Normalizes and extracts recognized developer skills from raw tags or descriptions
  */
@@ -666,7 +697,7 @@ function extractSkillsFromText(tags?: unknown, fallbackTitle?: string): { core: 
 async function fetchRemotiveJobs(): Promise<ScrapedJob[]> {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3500);
+    const timeoutId = setTimeout(() => controller.abort(), LIVE_FETCH_TIMEOUT_MS);
     const res = await fetch("https://remotive.com/api/remote-jobs?category=software-dev&limit=30", {
       signal: controller.signal,
     });
@@ -688,11 +719,13 @@ async function fetchRemotiveJobs(): Promise<ScrapedJob[]> {
         cityKey: "remote",
         jobUrl: item.url || "https://remotive.com",
         workMode: "Remote" as const,
-        salaryRange: item.salary || "$95,000 – $155,000 / yr",
+        salaryRange: item.salary || "Not listed",
         experienceLevel: (item.title || "").toLowerCase().includes("senior") ? "Senior" as const : "Mid-Level" as const,
         coreSkills: skills.core,
         extraSkills: skills.extra,
         platformSources: ["remotive", "remoteok"] as JobPlatformSource[],
+        postedAt: normalizePostedAt(item.publication_date),
+        isLive: true,
         whyRecommended: `Live verified software opening aggregated from Remotive developer board.`,
         talkingPoints: [
           `Detail your experience delivering production web features with ${skills.core.slice(0, 2).join(" & ")}.`,
@@ -710,9 +743,9 @@ async function fetchRemotiveJobs(): Promise<ScrapedJob[]> {
 async function fetchRemoteOKJobs(): Promise<ScrapedJob[]> {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3500);
+    const timeoutId = setTimeout(() => controller.abort(), LIVE_FETCH_TIMEOUT_MS);
     const res = await fetch("https://remoteok.com/api?tag=dev", {
-      headers: { "User-Agent": "CareerTwinAI/1.0" },
+      headers: { "User-Agent": LIVE_USER_AGENT },
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
@@ -738,11 +771,13 @@ async function fetchRemoteOKJobs(): Promise<ScrapedJob[]> {
           salaryRange:
             item.salary_min && item.salary_max
               ? `$${Math.round(item.salary_min / 1000)}k – $${Math.round(item.salary_max / 1000)}k / yr`
-              : "$90,000 – $150,000 / yr",
+              : "Not listed",
           experienceLevel: (item.position || "").toLowerCase().includes("senior") ? "Senior" as const : "Mid-Level" as const,
           coreSkills: skills.core,
           extraSkills: skills.extra,
           platformSources: ["remoteok", "github"] as JobPlatformSource[],
+          postedAt: normalizePostedAt(item.date ?? (item.epoch ? item.epoch * 1000 : null)),
+          isLive: true,
           whyRecommended: `Live real-time tech posting aggregated from RemoteOK.`,
           talkingPoints: [
             `Discuss clean architecture and high-performance delivery across ${skills.core.join(", ")}.`,
@@ -761,9 +796,9 @@ async function fetchRemoteOKJobs(): Promise<ScrapedJob[]> {
 async function fetchArbeitnowJobs(): Promise<ScrapedJob[]> {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3500);
+    const timeoutId = setTimeout(() => controller.abort(), LIVE_FETCH_TIMEOUT_MS);
     const res = await fetch("https://www.arbeitnow.com/api/job-board-api", {
-      headers: { "User-Agent": "CareerTwinAI/1.0" },
+      headers: { "User-Agent": LIVE_USER_AGENT },
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
@@ -783,11 +818,13 @@ async function fetchArbeitnowJobs(): Promise<ScrapedJob[]> {
         cityKey: isRemote ? "remote" : "global",
         jobUrl: item.url || "https://www.arbeitnow.com",
         workMode: isRemote ? "Remote" as const : "Hybrid" as const,
-        salaryRange: "$85,000 – $145,000 / yr",
+        salaryRange: "Not listed",
         experienceLevel: (item.title || "").toLowerCase().includes("senior") ? "Senior" as const : "Mid-Level" as const,
         coreSkills: skills.core,
         extraSkills: skills.extra,
         platformSources: ["arbeitnow", "linkedin"] as JobPlatformSource[],
+        postedAt: normalizePostedAt(item.created_at),
+        isLive: true,
         whyRecommended: `Live Europe-focused & global remote tech opportunity from Arbeitnow job board.`,
         talkingPoints: [
           `Demonstrate strong component lifecycle and API communication using ${skills.core.slice(0, 2).join(" & ")}.`,
@@ -804,9 +841,9 @@ async function fetchArbeitnowJobs(): Promise<ScrapedJob[]> {
 async function fetchJobicyJobs(): Promise<ScrapedJob[]> {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3500);
+    const timeoutId = setTimeout(() => controller.abort(), LIVE_FETCH_TIMEOUT_MS);
     const res = await fetch("https://jobicy.com/api/v2/remote-jobs?count=25&industry=engineering", {
-      headers: { "User-Agent": "CareerTwinAI/1.0" },
+      headers: { "User-Agent": LIVE_USER_AGENT },
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
@@ -827,11 +864,13 @@ async function fetchJobicyJobs(): Promise<ScrapedJob[]> {
         workMode: "Remote" as const,
         salaryRange: item.annualSalaryMin && item.annualSalaryMax
           ? `$${Math.round(item.annualSalaryMin / 1000)}k – $${Math.round(item.annualSalaryMax / 1000)}k / yr`
-          : "$90,000 – $160,000 / yr",
+          : "Not listed",
         experienceLevel: (item.jobLevel || "").toLowerCase().includes("senior") ? "Senior" as const : "Mid-Level" as const,
         coreSkills: skills.core,
         extraSkills: skills.extra,
         platformSources: ["jobicy", "remoteok"] as JobPlatformSource[],
+        postedAt: normalizePostedAt(item.pubDate),
+        isLive: true,
         whyRecommended: `Live remote engineering opening from Jobicy global talent network.`,
         talkingPoints: [
           `Highlight experience building robust, scale-ready systems in ${skills.core.slice(0, 2).join(", ")}.`,
@@ -848,9 +887,9 @@ async function fetchJobicyJobs(): Promise<ScrapedJob[]> {
 async function fetchTheMuseJobs(): Promise<ScrapedJob[]> {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3500);
+    const timeoutId = setTimeout(() => controller.abort(), LIVE_FETCH_TIMEOUT_MS);
     const res = await fetch("https://www.themuse.com/api/public/jobs?category=Software%20Engineering&page=1", {
-      headers: { "User-Agent": "CareerTwinAI/1.0" },
+      headers: { "User-Agent": LIVE_USER_AGENT },
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
@@ -885,11 +924,13 @@ async function fetchTheMuseJobs(): Promise<ScrapedJob[]> {
         cityKey: isRemote ? "remote" : "global",
         jobUrl: landingPage,
         workMode: isRemote ? "Remote" as const : "Hybrid" as const,
-        salaryRange: "$100,000 – $170,000 / yr",
+        salaryRange: "Not listed",
         experienceLevel,
         coreSkills: skills.core,
         extraSkills: skills.extra,
         platformSources: ["themuse", "linkedin"] as JobPlatformSource[],
+        postedAt: normalizePostedAt(item.publication_date),
+        isLive: true,
         whyRecommended: `Live verified opening from The Muse 500k+ enterprise career network.`,
         talkingPoints: [
           `Demonstrate strong engineering fundamentals, clean modular design, and ${skills.core.slice(0, 2).join(" & ")}.`,
@@ -907,9 +948,9 @@ async function fetchTheMuseJobs(): Promise<ScrapedJob[]> {
 async function fetchWWRJobs(): Promise<ScrapedJob[]> {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3500);
+    const timeoutId = setTimeout(() => controller.abort(), LIVE_FETCH_TIMEOUT_MS);
     const res = await fetch("https://weworkremotely.com/categories/remote-programming-jobs.rss", {
-      headers: { "User-Agent": "CareerTwinAI/1.0" },
+      headers: { "User-Agent": LIVE_USER_AGENT },
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
@@ -917,12 +958,16 @@ async function fetchWWRJobs(): Promise<ScrapedJob[]> {
     if (!res.ok) return [];
     const xml = await res.text();
     const results: ScrapedJob[] = [];
-    const itemRegex = /<item>[\s\S]*?<title>(.*?)<\/title>[\s\S]*?<link>(.*?)<\/link>[\s\S]*?<\/item>/g;
+    const itemRegex = /<item>([\s\S]*?)<\/item>/g;
     let match: RegExpExecArray | null;
 
     while ((match = itemRegex.exec(xml)) !== null && results.length < 20) {
-      const rawTitle = match[1] ? match[1].replace(/&amp;/g, "&").replace(/&lt;.*?&gt;/g, "").trim() : "";
-      const jobUrl = match[2] ? match[2].trim() : "https://weworkremotely.com";
+      const itemXml = match[1] || "";
+      const titleMatch = itemXml.match(/<title>([\s\S]*?)<\/title>/);
+      const linkMatch = itemXml.match(/<link>([\s\S]*?)<\/link>/);
+      const pubDateMatch = itemXml.match(/<pubDate>([\s\S]*?)<\/pubDate>/);
+      const rawTitle = titleMatch ? titleMatch[1].replace(/&amp;/g, "&").replace(/&lt;.*?&gt;/g, "").trim() : "";
+      const jobUrl = linkMatch ? linkMatch[1].trim() : "https://weworkremotely.com";
 
       if (!rawTitle) continue;
       let company = "Tech Enterprise";
@@ -943,11 +988,13 @@ async function fetchWWRJobs(): Promise<ScrapedJob[]> {
         cityKey: "remote",
         jobUrl,
         workMode: "Remote" as const,
-        salaryRange: "$95,000 – $165,000 / yr",
+        salaryRange: "Not listed",
         experienceLevel: title.toLowerCase().includes("senior") || title.toLowerCase().includes("lead") ? "Senior" as const : "Mid-Level" as const,
         coreSkills: skills.core,
         extraSkills: skills.extra,
         platformSources: ["remoteok", "github", "linkedin"] as JobPlatformSource[],
+        postedAt: normalizePostedAt(pubDateMatch ? pubDateMatch[1].trim() : null),
+        isLive: true,
         whyRecommended: `Live verified remote software role from WeWorkRemotely engineering board.`,
         talkingPoints: [
           `Emphasize autonomous delivery, clean code practices, and modern full-stack workflows.`,
@@ -1052,6 +1099,8 @@ export async function scrapeAndEvaluateLiveJobs(params: {
       coreSkills: b.core,
       extraSkills: b.extra,
       platformSources: b.plats,
+      postedAt: null,
+      isLive: false,
       whyRecommended: isPak
         ? `Priority local alignment with your target tech stack in ${b.city}, verified via ${b.plats.join(" & ")} signals.`
         : `100% remote global engineering opportunity with high-impact product scope in ${b.core.slice(0, 3).join(", ")}.`,
@@ -1081,17 +1130,19 @@ export async function scrapeAndEvaluateLiveJobs(params: {
       {
         id: `dyn-${userCityKey}-01`,
         title: `${targetRoleText} (Local Tech Hub & AI Systems)`,
-        company: `${userCityClean} Tech Solutions`,
+        company: `Search results — ${userCityClean}`,
         location: `${userCityClean}, Pakistan · Hybrid`,
         cityKey: userCityKey,
         jobUrl: `https://pk.indeed.com/jobs?q=${encodeURIComponent(targetRoleText)}&l=${encodeURIComponent(userCityClean)}`,
         workMode: "Hybrid",
-        salaryRange: "PKR 240,000 – 420,000 / mo",
+        salaryRange: "See listing",
         experienceLevel: "Mid-Level",
         coreSkills: Array.from(userSkillSet).slice(0, 4).map((s) => s.toUpperCase()),
         extraSkills: ["REST APIs", "Git", "Docker"],
         platformSources: ["indeed", "linkedin"],
-        whyRecommended: `Direct regional alignment located right in ${userCityClean}, matched with your core skills.`,
+        postedAt: null,
+        isLive: false,
+        whyRecommended: `This is a live search link for ${targetRoleText} roles in ${userCityClean} — open it to see current listings on the job board. It is a search entry, not a single verified vacancy.`,
         talkingPoints: [
           `Discuss your verified competencies and immediate availability for ${userCityClean} hybrid delivery.`,
           `Highlight experience building scalable full-stack applications.`,
@@ -1101,17 +1152,19 @@ export async function scrapeAndEvaluateLiveJobs(params: {
       {
         id: `dyn-${userCityKey}-02`,
         title: `Full Stack Applications Specialist (${userCityClean} Region)`,
-        company: "Apex Cloud Services",
+        company: `Search results — ${userCityClean} region`,
         location: `${userCityClean}, Pakistan · Hybrid`,
         cityKey: userCityKey,
         jobUrl: `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(targetRoleText)}&location=${encodeURIComponent(userCityClean + ", Pakistan")}`,
         workMode: "Hybrid",
-        salaryRange: "PKR 260,000 – 450,000 / mo",
+        salaryRange: "See listing",
         experienceLevel: "Mid-Level",
         coreSkills: ["React", "TypeScript", "Node.js", "SQL"],
         extraSkills: ["Tailwind CSS", "Next.js", "PostgreSQL"],
         platformSources: ["linkedin", "indeed"],
-        whyRecommended: `Active hiring pipeline near ${userCityClean} offering strong engineering compensation.`,
+        postedAt: null,
+        isLive: false,
+        whyRecommended: `This is a live search link for ${targetRoleText} roles near ${userCityClean} — open it to see current listings on the job board. It is a search entry, not a single verified vacancy.`,
         talkingPoints: [
           `Detail your architectural patterns and error recovery mechanisms.`,
         ],
@@ -1120,8 +1173,22 @@ export async function scrapeAndEvaluateLiveJobs(params: {
     );
   }
 
+  // Dedupe merged registry by normalized title + company, keeping the live listing on duplicates
+  const dedupedRegistry: ScrapedJob[] = [];
+  const dedupeIndex = new Map<string, number>();
+  for (const job of combinedRegistry) {
+    const key = jobDedupeKey(job);
+    const existingIdx = dedupeIndex.get(key);
+    if (existingIdx === undefined) {
+      dedupeIndex.set(key, dedupedRegistry.length);
+      dedupedRegistry.push(job);
+    } else if (!dedupedRegistry[existingIdx].isLive && job.isLive) {
+      dedupedRegistry[existingIdx] = job;
+    }
+  }
+
   // Evaluate each job against candidate's profile
-  const evaluatedList: EvaluatedCareerOpsJob[] = combinedRegistry.map((job, index) => {
+  const evaluatedList: EvaluatedCareerOpsJob[] = dedupedRegistry.map((job, index) => {
     // 1. Skill Overlap Calculation
     const matchingSkills = job.coreSkills.filter((skill) => {
       const norm = skill.trim().toLowerCase().replace(/[^\w#+]/g, "");
@@ -1207,10 +1274,11 @@ export async function scrapeAndEvaluateLiveJobs(params: {
     return true;
   });
 
-  // Priority Sorting: Exact location first, then match score descending
+  // Freshness Sorting: best match first, then newest posting first (undated listings last)
   return filtered.sort((a, b) => {
-    if (a.isLocationMatch && !b.isLocationMatch) return -1;
-    if (!a.isLocationMatch && b.isLocationMatch) return 1;
-    return b.matchScore - a.matchScore;
+    if (b.matchPercentage !== a.matchPercentage) return b.matchPercentage - a.matchPercentage;
+    const aTime = a.postedAt ? new Date(a.postedAt).getTime() : 0;
+    const bTime = b.postedAt ? new Date(b.postedAt).getTime() : 0;
+    return bTime - aTime;
   });
 }

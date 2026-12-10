@@ -105,3 +105,25 @@ A second pass built on top of the Round-1 Enhancement Layer (nothing from Round 
 - `npx vite build` — passes (only the pre-existing >500 kB chunk-size warning).
 - Grep over every edited file: `transition: all` / `transition-all` — none; pure `ease-in` — none.
 - Untouched, as in Round 1: `server/`, `shared/`, auth, Supabase/tRPC, all API logic, and the incumbent ember/slate colour identity (no rebrand).
+
+## Real-time jobs (Round 3)
+
+The Job Radar now runs on genuinely live, honestly-labelled listings instead of a static-feeling feed.
+
+### Server — `server/services/careerOpsScraper.ts`
+- **New fields on `ScrapedJob` (additive, types stay compatible):** `postedAt: string | null` and `isLive: boolean`. Every live source populates `postedAt` from its own date field (Remotive `publication_date`, RemoteOK `date`/`epoch`, Arbeitnow `created_at`, Jobicy `pubDate`, The Muse `publication_date`, WeWorkRemotely RSS `<pubDate>`), normalized to ISO via a shared `normalizePostedAt` helper. Catalog (BASE) entries carry `isLive: false, postedAt: null`.
+- **Honesty fix — dynamic city entries:** the generated `dyn-*` entries no longer invent a company or a salary. They are labelled `Search results — <city>`, show salary as `See listing`, and their `whyRecommended` states plainly that the entry is a live search link for the user's city, not a single verified vacancy. Ids and search URLs are unchanged.
+- **No invented salaries for live jobs:** Remotive's hardcoded fallback salary (and the same invented defaults in RemoteOK, Arbeitnow, Jobicy, The Muse and WWR mappers) are gone. When a source does not publish a salary, the job now shows `Not listed`. BASE catalog salaries are untouched.
+- **Dedupe:** after all sources merge, listings are deduped by normalized title + company, keeping the live listing when a catalog entry and a live entry collide.
+- **Freshness sort:** results sort by `matchPercentage` descending, then `postedAt` newest first, with undated listings last.
+- **Fetcher robustness:** per-source timeout raised from 3.5s to 6s, and The Muse / RemoteOK (plus the other fetchers) now send a full browser-style User-Agent, since those APIs reject default agents. The existing 3-minute in-memory cache of the global live job pool is retained, so repeated queries do not hammer the six source APIs.
+
+### Client — `client/src/pages/JobRadarPage.tsx`
+- **Auto-refresh:** the live jobs query now refetches every 60 seconds (`refetchInterval: 60_000`, plus refetch on window focus).
+- **Live indicator:** a pulsing green "Live · Synced <relative time>" indicator sits in the hero next to the Sync Live Radar button, driven by the query's `dataUpdatedAt`.
+- **Job cards:** live listings get a pulsing `Live` badge, catalog entries get a `Career page` badge, and cards with a `postedAt` show relative time (`3h ago`, `2d ago`) via a small local `formatPostedAgo` helper.
+- `JobRecommendationsGrid` (dashboard) shows the same pulsing `Live` badge next to the company name for live listings.
+
+### Verified
+- Live test run (Wah Cantt profile): **145 jobs returned, 106 of them live**, all 106 with a real `postedAt`; 92 live jobs show `Not listed` salary (the rest carry a salary published by the source). Zero duplicates after dedupe, output sorted by match % then freshness. A Sargodha test run confirms the two dynamic entries appear as `Search results — Sargodha` with `See listing` salary.
+- `npx tsc --noEmit`: 0 errors (same as before this round). `npx vite build`: passes.
