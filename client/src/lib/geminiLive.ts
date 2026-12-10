@@ -179,7 +179,32 @@ export async function resolveGeminiLiveEndpoint(): Promise<LiveEndpointResolutio
 }
 
 
-export type LiveStatus = "idle" | "connecting" | "live" | "error" | "closed";
+export type LiveStatus = "idle" | "connecting" | "live" | "reconnecting" | "error" | "closed";
+
+/**
+ * Plain, candidate-facing messages for live voice failures.
+ * Technical details (deployment config, API keys, raw socket errors) are
+ * logged to the console only and must never be shown to the candidate.
+ */
+export const LIVE_CONNECTION_DROPPED_MESSAGE = "Live voice connection dropped.";
+export const LIVE_MIC_DENIED_MESSAGE = "Microphone permission was denied.";
+export const LIVE_MIC_NOT_FOUND_MESSAGE = "No microphone was found.";
+export const LIVE_MIC_BUSY_MESSAGE = "Your microphone is being used by another app.";
+
+/** Maps a getUserMedia failure to a friendly, actionable message (null if not a mic error). */
+export function friendlyMicErrorMessage(err: any): string | null {
+  const name = err?.name || "";
+  if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError") {
+    return LIVE_MIC_DENIED_MESSAGE;
+  }
+  if (name === "NotFoundError" || name === "DevicesNotFoundError" || name === "OverconstrainedError") {
+    return LIVE_MIC_NOT_FOUND_MESSAGE;
+  }
+  if (name === "NotReadableError" || name === "TrackStartError" || name === "AbortError") {
+    return LIVE_MIC_BUSY_MESSAGE;
+  }
+  return null;
+}
 
 export interface GeminiLiveStartConfig {
   role: string;
@@ -426,6 +451,14 @@ export class GeminiLiveSession {
   private noiseTracker = new AdaptiveNoiseFloorTracker();
   private userSpeakingDebounceTimeout: ReturnType<typeof setTimeout> | null = null;
   private isDirectGoogle = false;
+  // ── Reconnect state (mid-interview drops) ───────────────────────────────
+  private lastConfig: GeminiLiveStartConfig | null = null;
+  private wasLive = false;
+  private micWasRunning = false;
+  private reconnectAttempts = 0;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private suppressReadyOnReconnect = false;
+  private static readonly RECONNECT_DELAYS_MS = [1000, 2500, 5000];
 
   getNoiseFloor(): number {
     return this.noiseTracker.getNoiseFloor();
@@ -490,84 +523,158 @@ Conversational Rules:
   async start(config: GeminiLiveStartConfig) {
     this.stop();
     this.manualStop = false;
+    this.lastConfig = config;
+    this.wasLive = false;
+    this.reconnectAttempts = 0;
     this.setStatus("connecting");
 
     try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      this.audioCtx = new AudioCtx();
-      await this.audioCtx.resume().catch(() => {});
-
-      this.playbackGain = this.audioCtx.createGain();
-      this.playbackGain.gain.value = this.muted ? 0 : 1;
-      this.playbackGain.connect(this.audioCtx.destination);
+      this.ensureAudioPipeline();
 
       const endpoint = await resolveGeminiLiveEndpoint();
       this.isDirectGoogle = endpoint.isDirectGoogle;
 
-      const ws = new WebSocket(endpoint.url);
-      this.ws = ws;
-
-      const setupWsListeners = (socket: WebSocket) => {
-        socket.onopen = () => {
-          if (this.isDirectGoogle) {
-            socket.send(JSON.stringify(this.buildDirectGoogleSetup(config)));
-          } else {
-            socket.send(JSON.stringify({ type: "init", config }));
-          }
-        };
-
-        socket.onmessage = (event) => {
-          this.handleServerMessage(event.data as string);
-        };
-
-        socket.onclose = async () => {
-          if (!this.manualStop) {
-            // Local fallback attempt if local proxy was unreachable
-            if (!this.isDirectGoogle && this.status === "connecting") {
-              try {
-                const tokenRes = await fetch("/api/gemini-live-token");
-                if (tokenRes.ok) {
-                  const tokenData = await tokenRes.json();
-                  if (tokenData.ok && tokenData.wsUrl) {
-                    console.log("[GeminiLive] Falling back to direct Google Live endpoint");
-                    this.isDirectGoogle = true;
-                    const fallbackWs = new WebSocket(tokenData.wsUrl);
-                    this.ws = fallbackWs;
-                    setupWsListeners(fallbackWs);
-                    return;
-                  }
-                }
-              } catch {}
-            }
-
-            this.setStatus("closed");
-            const isVercel =
-              typeof window !== "undefined" &&
-              (window.location.hostname.endsWith(".vercel.app") || window.location.hostname.includes("vercel"));
-
-            if (isVercel && !this.isDirectGoogle) {
-              this.onError(
-                "Vercel live session ended. Ensure GEMINI_API_KEY is configured in Vercel environment variables so ephemeral tokens can be issued."
-              );
-            } else {
-              this.onError("Live voice connection closed.");
-            }
-          }
-        };
-
-        socket.onerror = () => {
-          // onclose follows and reports state
-        };
-      };
-
-      setupWsListeners(ws);
+      this.connectSocket(config, endpoint.url);
 
       await this.startMicrophone();
     } catch (err: any) {
       console.warn("[GeminiLive] start failed:", err);
       this.setStatus("error");
-      this.onError(err?.message || "Unable to start live voice session.");
+      this.onError(friendlyMicErrorMessage(err) ?? LIVE_CONNECTION_DROPPED_MESSAGE);
     }
+  }
+
+  /** Creates (or revives) the shared AudioContext + playback gain used by both start and reconnect. */
+  private ensureAudioPipeline() {
+    if (!this.audioCtx || this.audioCtx.state === "closed") {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      this.audioCtx = new AudioCtx();
+      this.playbackGain = null;
+    }
+    this.audioCtx.resume().catch(() => {});
+    if (!this.playbackGain) {
+      this.playbackGain = this.audioCtx.createGain();
+      this.playbackGain.gain.value = this.muted ? 0 : 1;
+      this.playbackGain.connect(this.audioCtx.destination);
+    }
+  }
+
+  /** Opens a WebSocket to the resolved endpoint and wires the session listeners. */
+  private connectSocket(config: GeminiLiveStartConfig, url: string) {
+    const ws = new WebSocket(url);
+    this.ws = ws;
+
+    ws.onopen = () => {
+      if (this.ws !== ws) return;
+      if (this.isDirectGoogle) {
+        ws.send(JSON.stringify(this.buildDirectGoogleSetup(config)));
+      } else {
+        ws.send(JSON.stringify({ type: "init", config }));
+      }
+    };
+
+    ws.onmessage = (event) => {
+      this.handleServerMessage(event.data as string);
+    };
+
+    ws.onclose = async () => {
+      if (this.manualStop) return;
+      if (this.ws === ws) this.ws = null;
+
+      // Connecting-phase fallback: local proxy unreachable → try the direct
+      // Google endpoint via an ephemeral token (existing behaviour, only
+      // before the session has ever gone live).
+      if (!this.isDirectGoogle && this.status === "connecting" && !this.wasLive) {
+        try {
+          const tokenRes = await fetch("/api/gemini-live-token");
+          if (tokenRes.ok) {
+            const tokenData = await tokenRes.json();
+            if (tokenData.ok && tokenData.wsUrl) {
+              console.log("[GeminiLive] Falling back to direct Google Live endpoint");
+              this.isDirectGoogle = true;
+              this.connectSocket(config, tokenData.wsUrl);
+              return;
+            }
+          }
+        } catch {}
+      }
+
+      // Mid-interview drop: the session was live (or we are already trying to
+      // reconnect) → attempt a bounded reconnect instead of dying silently.
+      if (this.wasLive) {
+        this.scheduleReconnect();
+        return;
+      }
+
+      this.setStatus("closed");
+      console.warn("[GeminiLive] Live voice connection closed before going live.");
+      this.onError(LIVE_CONNECTION_DROPPED_MESSAGE);
+    };
+
+    ws.onerror = () => {
+      // onclose follows and reports state
+    };
+  }
+
+  private clearReconnectTimer() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  /** Schedules the next reconnect attempt (1s → 2.5s → 5s), or gives up with a friendly error. */
+  private scheduleReconnect() {
+    if (this.manualStop) return;
+    if (this.reconnectAttempts >= GeminiLiveSession.RECONNECT_DELAYS_MS.length) {
+      this.setStatus("error");
+      console.warn("[GeminiLive] Reconnect attempts exhausted; live voice session ended.");
+      this.onError(LIVE_CONNECTION_DROPPED_MESSAGE);
+      return;
+    }
+    const delay = GeminiLiveSession.RECONNECT_DELAYS_MS[this.reconnectAttempts];
+    this.reconnectAttempts++;
+    this.setStatus("reconnecting");
+    this.clearReconnectTimer();
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      void this.attemptReconnect();
+    }, delay);
+  }
+
+  private async attemptReconnect() {
+    if (this.manualStop || !this.lastConfig) return;
+    try {
+      this.ensureAudioPipeline();
+
+      // Re-resolve the endpoint so serverless deployments get a fresh token.
+      const endpoint = await resolveGeminiLiveEndpoint();
+      this.isDirectGoogle = endpoint.isDirectGoogle;
+
+      // Suppress the onReady greeting flow: a reconnect resumes the same
+      // interview, it must not restart the warm opening.
+      this.suppressReadyOnReconnect = true;
+      this.connectSocket(this.lastConfig, endpoint.url);
+
+      // Restart the microphone pipeline if it was running but its stream died.
+      if (this.micWasRunning && !this.isMicAlive()) {
+        try {
+          await this.startMicrophone();
+        } catch (micErr: any) {
+          console.warn("[GeminiLive] Microphone restart after reconnect failed:", micErr);
+          this.setStatus("error");
+          this.onError(friendlyMicErrorMessage(micErr) ?? LIVE_CONNECTION_DROPPED_MESSAGE);
+        }
+      }
+    } catch (err) {
+      console.warn("[GeminiLive] Reconnect attempt failed:", err);
+      this.scheduleReconnect();
+    }
+  }
+
+  private isMicAlive(): boolean {
+    if (!this.micStream) return false;
+    return this.micStream.getTracks().some((t) => t.readyState === "live");
   }
 
   /** Resume the shared AudioContext after a user gesture (autoplay policy). */
@@ -657,6 +764,11 @@ Conversational Rules:
 
   stop() {
     this.manualStop = true;
+    this.clearReconnectTimer();
+    this.reconnectAttempts = 0;
+    this.wasLive = false;
+    this.micWasRunning = false;
+    this.suppressReadyOnReconnect = false;
     this.isAiTurnActive = false;
     this.turnCompleteReceived = true;
     this.aiSpeechCooldownUntil = 0;
@@ -712,14 +824,22 @@ Conversational Rules:
   private async startMicrophone() {
     if (!this.audioCtx) return;
 
-    this.micStream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-        channelCount: 1,
-      },
-    });
+    try {
+      this.micStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+      });
+    } catch (err: any) {
+      // Technical detail stays in the console; start()/reconnect surface the
+      // friendly mapped message (denied / not found / busy) to the candidate.
+      console.warn("[GeminiLive] Microphone access failed:", err?.name || err, err?.message || "");
+      throw err;
+    }
+    this.micWasRunning = true;
 
     const blob = new Blob([MIC_WORKLET_SOURCE], { type: "application/javascript" });
     const url = URL.createObjectURL(blob);
@@ -851,18 +971,26 @@ Conversational Rules:
     }
 
     if (msg.type === "setup_complete" || msg.setupComplete) {
+      this.wasLive = true;
+      this.reconnectAttempts = 0;
       this.setStatus("live");
       for (const pending of this.pendingTexts) this.ws?.send(pending);
       this.pendingTexts = [];
       this.playReadyChime();
-      this.onReady();
+      if (this.suppressReadyOnReconnect) {
+        // Resumed session: do not replay the opening greeting flow.
+        this.suppressReadyOnReconnect = false;
+      } else {
+        this.onReady();
+      }
       return;
     }
 
     if (msg.type === "error" || msg.error) {
       this.setStatus("error");
       const errText = msg.message || msg.error?.message || "Live voice error";
-      this.onError(errText);
+      console.warn("[GeminiLive] Server error:", errText);
+      this.onError(LIVE_CONNECTION_DROPPED_MESSAGE);
       return;
     }
 

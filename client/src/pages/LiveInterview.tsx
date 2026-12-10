@@ -46,6 +46,7 @@ import {
   getGeminiLiveWsUrl,
   setCustomGeminiLiveWsUrl,
   CUSTOM_WS_URL_STORAGE_KEY,
+  LIVE_MIC_DENIED_MESSAGE,
 } from "@/lib/geminiLive";
 import {
   CandidateMetricsEngine,
@@ -1339,8 +1340,11 @@ export default function LiveInterview() {
 
   // Real-time speech-to-speech (Gemini Live) session state
   const [liveStatus, setLiveStatus] = useState<LiveStatus>("idle");
+  // Candidate-visible live voice error (friendly message from GeminiLiveSession).
+  // Previously onError only wrote to the console, leaving a silently dead screen.
+  const [liveError, setLiveError] = useState<string | null>(null);
   const [isUserSpeaking, setIsUserSpeaking] = useState(false);
-  const liveActive = liveStatus === "live" || liveStatus === "connecting";
+  const liveActive = liveStatus === "live" || liveStatus === "connecting" || liveStatus === "reconnecting";
 
   // Browser Web Audio autoplay status (tracks whether audio context is running in Firefox / Chrome)
   const [isAudioActive, setIsAudioActive] = useState(true);
@@ -2470,9 +2474,13 @@ export default function LiveInterview() {
   // mirrors the candidate's language automatically, so no restart is needed.
   const startLiveSession = useCallback(() => {
     liveSessionRef.current?.stop();
+    setLiveError(null);
 
     const session = new GeminiLiveSession();
-    session.onStatus = (status) => setLiveStatus(status);
+    session.onStatus = (status) => {
+      setLiveStatus(status);
+      if (status === "live") setLiveError(null);
+    };
     session.onUserLevel = (level) => {
       userLevelRef.current = level;
       metricsEngineRef.current?.onMicLevel(level);
@@ -2670,7 +2678,13 @@ export default function LiveInterview() {
         checkAndTriggerAutoAdvance("turn_complete");
       }
     };
-    session.onError = (message) => console.warn("[LiveInterview] live voice:", message);
+    session.onError = (message) => {
+      // Surface the failure to the candidate with Reconnect / text-mode
+      // actions (see the live error panel in the stage area) instead of
+      // leaving a silently dead screen.
+      console.warn("[LiveInterview] live voice:", message);
+      setLiveError(message);
+    };
     session.onReady = () => {
       // Silent audio initialization — no oscillator or beep sound
 
@@ -3346,6 +3360,62 @@ export default function LiveInterview() {
             </div>
           </div>
 
+          {/* Live voice error panel — friendly message + recovery actions.
+              Shown instead of leaving a silently dead stage when the live
+              session fails (connection dropped, mic denied, etc.). */}
+          {liveError && (
+            <div
+              role="alert"
+              className="relative z-20 mx-auto w-full max-w-xl rounded-xl md:rounded-2xl border border-red-500/30 bg-red-950/85 backdrop-blur-xl p-4 shadow-2xl space-y-2.5"
+            >
+              <p className="text-sm font-semibold text-red-200">{liveError}</p>
+              {liveError === LIVE_MIC_DENIED_MESSAGE && (
+                <p className="text-xs text-red-200/75 leading-relaxed">
+                  To allow the microphone: click the lock / mic icon in your browser's address bar,
+                  set Microphone to Allow, then press Reconnect.
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLiveError(null);
+                    startLiveSession();
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-[#ff4626] hover:bg-[#ff583d] text-xs font-bold text-white transition-colors cursor-pointer"
+                >
+                  Reconnect
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    // Reuse the existing structured fallback flow: stop the
+                    // voice session and continue with on-screen text
+                    // questions (handleNextQuestion advances them while
+                    // liveStatus is not "live").
+                    liveSessionRef.current?.stop();
+                    setLiveError(null);
+                    if (!currentAiSpeechRef.current) {
+                      const fallbackQ = getFallbackStageQuestion(
+                        targetRole,
+                        companyName,
+                        stageContext.focusArea,
+                        stageContext.levelNumber,
+                        recordedAnswersRef.current.length
+                      );
+                      currentAiSpeechRef.current = fallbackQ;
+                      setCurrentAiSpeech(fallbackQ);
+                    }
+                    toast.info("Continuing without live voice — questions will appear as text.");
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white transition-colors cursor-pointer"
+                >
+                  Continue without voice
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Center 3D Avatar Stage View (Dual Video: Resting & Talking) */}
           <div className="absolute inset-0 z-0 flex items-center justify-center overflow-hidden">
             {/* Resting / Listening Avatar Video (idle.mp4) — loops while candidate is speaking/silent */}
@@ -3519,6 +3589,18 @@ export default function LiveInterview() {
                 <span className="inline-flex items-center gap-1.5 mb-2 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/10 border border-amber-500/30 text-amber-400">
                   <span className="size-1.5 rounded-full bg-amber-400 animate-pulse" />
                   Connecting live voice…
+                </span>
+              )}
+              {liveStatus === "reconnecting" && (
+                <span className="inline-flex items-center gap-1.5 mb-2 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/10 border border-amber-500/30 text-amber-400">
+                  <span className="size-1.5 rounded-full bg-amber-400 animate-pulse" />
+                  Reconnecting live voice…
+                </span>
+              )}
+              {liveStatus === "idle" && (
+                <span className="inline-flex items-center gap-1.5 mb-2 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/5 border border-white/15 text-white/50">
+                  <span className="size-1.5 rounded-full bg-white/40" />
+                  Voice disconnected
                 </span>
               )}
               {liveStatus === "live" && (

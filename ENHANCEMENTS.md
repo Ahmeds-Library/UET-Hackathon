@@ -159,3 +159,20 @@ Principles applied (UI/UX Pro Max, Emil, Taste, Impeccable Operate/Persuade): on
 - Grep: `SAMPLE_LOCKED_JOBS` — zero matches anywhere in `client/src`, `server`, or `shared`; no "Sign in to Unlock" / locked-preview strings remain in `JobRadarPage.tsx`.
 - Tests: JobRadarPage (6), CompanyPreparation (8), InterviewPerformanceDashboard (9), AccountDetails (26), AccountNavigation (9) and Home practice-leave suites all pass — 60/60 in the affected files. Two tests were updated for intended behaviour changes (guest radar, disclosure) and one SSR contract assertion is satisfied by the capitalized toggle label.
 - Untouched: server logic, routes/URLs, auth logic, Supabase/tRPC calls and payloads, copy meaning, and the ember/slate brand identity.
+
+## Round 5: Real-time interview fix
+
+The live voice interview (Gemini Live) no longer dies silently, and it now recovers from mid-interview drops on its own.
+
+**`client/src/lib/geminiLive.ts`**
+- **Visible errors, not console-only:** every `onError` now carries a plain candidate-facing message. Technical detail (raw socket/server errors, deployment hints such as the old "Ensure GEMINI_API_KEY is configured in Vercel environment variables…" text) is logged with `console.warn` only and never shown to the candidate.
+- **Friendly error mapping:** connection failures/drops → "Live voice connection dropped." Microphone failures are mapped by `DOMException` name: `NotAllowedError` → "Microphone permission was denied.", `NotFoundError`/`DevicesNotFoundError` → "No microphone was found.", `NotReadableError` → "Your microphone is being used by another app." `startMicrophone()` failures surface through `start()` with the mapped message and status `error`.
+- **Automatic reconnect:** `LiveStatus` gained `"reconnecting"`. The session stores its last start config; when the socket closes unexpectedly after the session had reached `live`, it retries up to 3 times with 1s / 2.5s / 5s delays — re-resolving the endpoint (fresh ephemeral token on serverless), reopening the socket and resending the same setup/init message. On success it returns to `live`, resets the retry counter, and restarts the microphone pipeline if its stream had died. The opening greeting flow (`onReady`) is suppressed on a resumed session so the interview continues instead of restarting. `stop()` cancels any pending reconnect timer, and the existing connecting-phase direct-Google fallback is unchanged.
+
+**`client/src/pages/LiveInterview.tsx`**
+- `session.onError` now sets a `liveError` state (cleared on `live` status and on manual reconnect) instead of only `console.warn`.
+- A clear error panel appears in the live stage area with the friendly message and two actions: **Reconnect** (restarts the live session) and **Continue without voice** (stops voice and continues with the existing structured fallback text questions — no new flow was built).
+- If the error is the mic-denied message, the panel adds one line explaining how to allow the microphone from the browser address bar.
+- Connection state is always visible in the status column: Connecting / Live / Reconnecting… / Voice disconnected (idle), alongside the existing "Voice offline — retry" control for error/closed. The idle avatar video keeps rendering during reconnecting (it is driven by speaking state, not connection state), so the stage never blanks.
+
+**Verification:** `npx vitest run client/src/lib/geminiLive.test.ts client/src/pages/LiveInterview.multilingual.test.tsx` — 35/35 pass. `npx tsc --noEmit` — clean. `npx vite build` — passes (pre-existing >500 kB chunk warning only).
