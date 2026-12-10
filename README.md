@@ -40,6 +40,14 @@ The interface is designed to feel calm and intentional: dark and light themes, r
 
 ---
 
+## Hackathon Enhancements
+
+This build was enhanced for the UET Hackathon (see `ENHANCEMENTS.md` for the full changelog):
+
+- **Job Radar is fully live and login-free:** 200+ real jobs from 12 public sources (Remotive, RemoteOK, Arbeitnow, Jobicy, We Work Remotely, Working Nomads, Himalayas, Landing.jobs, GetOnBoard, Greenhouse and Ashby company boards), auto-refreshing every 60 seconds with real posted dates and no fake sample listings.
+- **Real-time interview that detects answers by itself:** tuned Gemini Live speech detection plus mic voice-activity detection end a turn in about a second, filler words never advance the interview, the connection auto-reconnects if it drops, and a live Conversation panel shows the whole exchange as it happens. The standard mic mode also auto-detects the end of an answer and submits it hands-free.
+- **Polished, easy UX across the whole app:** consistent layout shell, equal-height responsive cards, 44px touch targets, one clear primary action per screen, progressive disclosure for optional fields, and visible focus states.
+
 ## Screenshots
 
 <table>
@@ -206,8 +214,8 @@ Microphone and camera permissions are required for live interview media. Gemini 
 ### 1. Clone the project
 
 ```bash
-git clone https://github.com/Muzammil-2007/CareerTwinAi.git
-cd CareerTwinAi
+git clone https://github.com/Ahmeds-Library/UET-Hackathon.git
+cd UET-Hackathon
 ```
 
 ### 2. Install dependencies
@@ -215,6 +223,13 @@ cd CareerTwinAi
 ```bash
 corepack enable
 pnpm install
+```
+
+Plain npm works too, with no extra flags:
+
+```bash
+npm install
+npm run dev
 ```
 
 ### 3. Configure environment variables
